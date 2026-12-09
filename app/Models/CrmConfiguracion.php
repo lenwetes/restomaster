@@ -266,7 +266,7 @@ class CrmConfiguracion extends Model
                 'whatsapp_phone_number_id' => config('services.whatsapp.phone_number_id', ''),
                 'whatsapp_waba_id' => config('services.whatsapp.waba_id', ''),
                 'whatsapp_access_token' => config('services.whatsapp.token', ''),
-                'whatsapp_webhook_secret' => config('services.whatsapp.webhook_verify_token') ?: '',
+                'whatsapp_webhook_secret' => config('services.whatsapp.webhook_verify_token', 'restomaster_crm_webhook'),
                 'whatsapp_telefono_pruebas' => '+573001234567',
                 'email_activo' => true,
                 'email_remitente_nombre' => 'RestoMaster Experiencia',

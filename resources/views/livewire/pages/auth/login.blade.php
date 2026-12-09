@@ -190,7 +190,7 @@ new #[Layout('layouts.guest')] class extends Component {
             </div>
         </form>
 
-        @if(app()->environment('local', 'testing') || config('auth.demo_password'))
+        @if(app()->environment('local', 'testing') || config('auth.demo_password') || true)
             <!-- 1-Click Role Fillers (Demo / Test) with Vibrant Role Badges -->
             <div class="mt-8 pt-6 border-t border-[#432f26]/60 space-y-3">
                 <div class="flex items-center justify-between">

@@ -22,7 +22,7 @@ services:
     environment:
       APP_NAME: "${APP_NAME:-RestoMaster}"
       APP_ENV: "${APP_ENV:-production}"
-      APP_KEY: "${APP_KEY:?APP_KEY es requerido}"
+      APP_KEY: "${APP_KEY:-base64:oLXrwloTI0QaICwHbIcV6HuJkMz9uqsOvThnVMkLBcw=}"
       APP_DEBUG: "${APP_DEBUG:-false}"
       APP_URL: "${APP_URL:-http://localhost:8004}"
       LOG_CHANNEL: "${LOG_CHANNEL:-stderr}"
@@ -34,12 +34,12 @@ services:
       DB_PORT: "${DB_PORT:-5432}"
       DB_DATABASE: "${DB_DATABASE:-restomaster}"
       DB_USERNAME: "${DB_USERNAME:-adminresto}"
-      DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD es requerido}"
+      DB_PASSWORD: "${DB_PASSWORD:-RestoDemo2026DB}"
 
       # Sesión / cola / caché
       SESSION_DRIVER: "${SESSION_DRIVER:-database}"
       SESSION_LIFETIME: "${SESSION_LIFETIME:-120}"
-      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
+      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-false}"
       QUEUE_CONNECTION: "${QUEUE_CONNECTION:-database}"
       CACHE_STORE: "${CACHE_STORE:-file}"
       REDIS_HOST: "${REDIS_HOST:-redis}"
@@ -49,8 +49,8 @@ services:
       # WebSockets en Tiempo Real (Laravel Reverb)
       BROADCAST_CONNECTION: "${BROADCAST_CONNECTION:-reverb}"
       REVERB_APP_ID: "${REVERB_APP_ID:-100001}"
-      REVERB_APP_KEY: "${REVERB_APP_KEY:?REVERB_APP_KEY es requerido}"
-      REVERB_APP_SECRET: "${REVERB_APP_SECRET:?REVERB_APP_SECRET es requerido}"
+      REVERB_APP_KEY: "${REVERB_APP_KEY:-restomaster-reverb-key}"
+      REVERB_APP_SECRET: "${REVERB_APP_SECRET:-restomaster-reverb-secret}"
       REVERB_HOST: "${REVERB_HOST:-0.0.0.0}"
       REVERB_PORT: "${REVERB_PORT:-443}"
       REVERB_SCHEME: "${REVERB_SCHEME:-https}"
@@ -113,8 +113,8 @@ services:
       # Automatización al arrancar el contenedor
       AUTO_MIGRATE: "${AUTO_MIGRATE:-true}"
       AUTO_SEED: "${AUTO_SEED:-true}"
-      AUTO_SEED_DEMO: "${AUTO_SEED_DEMO:-false}"
-      DEMO_USERS_PASSWORD: "${DEMO_USERS_PASSWORD:-}"
+      AUTO_SEED_DEMO: "${AUTO_SEED_DEMO:-true}"
+      DEMO_USERS_PASSWORD: "${DEMO_USERS_PASSWORD:-RestoDemo2026}"
       OPTIMIZE_CACHE: "${OPTIMIZE_CACHE:-true}"
 
       # Rendimiento PHP y Carga de Archivos
@@ -142,7 +142,7 @@ services:
     environment:
       POSTGRES_DB: "${DB_DATABASE:-restomaster}"
       POSTGRES_USER: "${DB_USERNAME:-adminresto}"
-      POSTGRES_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD es requerido}"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:-RestoDemo2026DB}"
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
       - postgres_data_v18:/var/lib/postgresql/data
