@@ -41,7 +41,8 @@ export REDIS_PORT="${REDIS_PORT:-6379}"
 
 export AUTO_MIGRATE="${AUTO_MIGRATE:-true}"
 export AUTO_SEED="${AUTO_SEED:-true}"
-export AUTO_SEED_DEMO="${AUTO_SEED_DEMO:-true}"
+export AUTO_SEED_DEMO="${AUTO_SEED_DEMO:-false}"
+export RESET_ESTADO_CERO_OPERATIVO="${RESET_ESTADO_CERO_OPERATIVO:-true}"
 export DEMO_USERS_PASSWORD="${DEMO_USERS_PASSWORD:-RestoDemo2026}"
 export OPTIMIZE_CACHE="${OPTIMIZE_CACHE:-true}"
 export PHP_MEMORY_LIMIT="${PHP_MEMORY_LIMIT:-512M}"
@@ -199,8 +200,11 @@ if [ "${AUTO_MIGRATE:-true}" = "true" ]; then
     echo "==> Running php artisan migrate --force..."
     php /var/www/html/artisan migrate --force || echo "==> Migrations failed or DB not ready"
 
-    # Run database seeds (AUTO_SEED_DEMO loads full local database snapshot with all products, tables, operations and staff)
-    if [ "${AUTO_SEED_DEMO:-true}" = "true" ]; then
+    # Estado 0 Operativo (una sola vez: conserva credenciales, platos, inventario base y mesas libres; purga operación histórica)
+    if [ "${RESET_ESTADO_CERO_OPERATIVO:-true}" = "true" ]; then
+        echo "==> Aplicando Estado 0 Operativo idempotente (php artisan restomaster:estado-cero-operativo --force --solo-una-vez)..."
+        php /var/www/html/artisan restomaster:estado-cero-operativo --force --solo-una-vez || echo "==> Estado 0 Operativo finalizado con avisos"
+    elif [ "${AUTO_SEED_DEMO:-false}" = "true" ]; then
         echo "==> AUTO_SEED_DEMO is enabled. Loading full database with local data (php artisan restomaster:seed-demo)..."
         php /var/www/html/artisan restomaster:seed-demo || echo "==> Demo seed finished or partially seeded"
     elif [ "${AUTO_SEED:-true}" = "true" ]; then
@@ -208,10 +212,8 @@ if [ "${AUTO_MIGRATE:-true}" = "true" ]; then
         php /var/www/html/artisan db:seed --force || echo "==> Seed finished or partially seeded"
     fi
 
-    # Ensure idempotency of CRM AI templates, automations and VIP profiles
+    # Asegurar plantillas base de IA CRM sin generar datos históricos de clientes/operación
     php /var/www/html/artisan db:seed --class=CrmIaPlantillaSeeder --force || true
-    php /var/www/html/artisan db:seed --class=CrmSeeder --force || true
-    php /var/www/html/artisan db:seed --class=ClubVipDemoSeeder --force || true
 fi
 
 # 6. Publish Livewire assets to ensure they are physically present on disk

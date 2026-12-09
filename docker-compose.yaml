@@ -113,7 +113,8 @@ services:
       # Automatización al arrancar el contenedor
       AUTO_MIGRATE: "${AUTO_MIGRATE:-true}"
       AUTO_SEED: "${AUTO_SEED:-true}"
-      AUTO_SEED_DEMO: "${AUTO_SEED_DEMO:-true}"
+      AUTO_SEED_DEMO: "${AUTO_SEED_DEMO:-false}"
+      RESET_ESTADO_CERO_OPERATIVO: "${RESET_ESTADO_CERO_OPERATIVO:-true}"
       DEMO_USERS_PASSWORD: "${DEMO_USERS_PASSWORD:-RestoDemo2026}"
       OPTIMIZE_CACHE: "${OPTIMIZE_CACHE:-true}"
 
