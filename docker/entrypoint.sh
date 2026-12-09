@@ -62,6 +62,7 @@ APP_ENV="${APP_ENV}"
 APP_KEY="${APP_KEY}"
 APP_DEBUG="${APP_DEBUG}"
 APP_URL="${APP_URL}"
+TRUSTED_PROXIES="${TRUSTED_PROXIES:-*}"
 LOG_CHANNEL="${LOG_CHANNEL:-stderr}"
 LOG_LEVEL="${LOG_LEVEL:-debug}"
 
@@ -154,9 +155,11 @@ if [ -d /usr/local/etc/php-fpm.d ]; then
     fi
 fi
 
-# 3. Clear old cached config before migration
-echo "==> Clearing stale configuration caches..."
+# 3. Clear old cached config, routes and views before migration
+echo "==> Clearing stale configuration, route and view caches..."
 php /var/www/html/artisan config:clear || true
+php /var/www/html/artisan route:clear || true
+php /var/www/html/artisan view:clear || true
 php /var/www/html/artisan cache:clear || true
 
 # 4. Ensure storage link exists

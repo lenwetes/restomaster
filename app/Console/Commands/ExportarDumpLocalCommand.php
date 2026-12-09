@@ -52,7 +52,7 @@ class ExportarDumpLocalCommand extends Command
         ];
 
         $command = array_merge(
-            [$pgDumpPath, '-h', $host, '-p', $port, '-U', $user, '-d', $dbname, '--data-only', '--inserts'],
+            [$pgDumpPath, '-h', $host, '-p', $port, '-U', $user, '-d', $dbname, '--data-only', '--column-inserts'],
             $excludeTables,
             ['-f', $dumpFile]
         );
