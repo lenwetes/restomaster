@@ -43,9 +43,20 @@ new class () extends Component {
         $this->trabajoSeleccionadoId = $id;
     }
 
+    protected function autorizarGestionImpresion(?Impresora $impresora = null): void
+    {
+        $user = Auth::user();
+        abort_unless($user && in_array($user->role?->slug, ['admin', 'gerente'], true), 403, 'Solo administradores o gerentes pueden gestionar impresoras.');
+
+        if ($impresora && ! $user->isAdmin() && $impresora->sucursal_id && $user->sucursal_id && (int) $impresora->sucursal_id !== (int) $user->sucursal_id) {
+            abort(403, 'No tienes permisos sobre impresoras de otra sucursal.');
+        }
+    }
+
     public function probarImpresora(int $impresoraId): void
     {
         $impresora = Impresora::findOrFail($impresoraId);
+        $this->autorizarGestionImpresion($impresora);
         $servicio = app(ImpresionService::class);
         $trabajo = $servicio->probarImpresora($impresora, Auth::user());
 
@@ -57,6 +68,7 @@ new class () extends Component {
     public function testConexionSocket(int $impresoraId): void
     {
         $impresora = Impresora::findOrFail($impresoraId);
+        $this->autorizarGestionImpresion($impresora);
         $resultado = $impresora->probarConexion(1.5);
 
         $this->mensajeFlash = "{$impresora->nombre}: {$resultado['mensaje']}";
@@ -90,7 +102,8 @@ new class () extends Component {
 
     public function reimprimirTrabajo(int $trabajoId): void
     {
-        $trabajo = TrabajoImpresion::findOrFail($trabajoId);
+        $trabajo = TrabajoImpresion::with('impresora')->findOrFail($trabajoId);
+        $this->autorizarGestionImpresion($trabajo->impresora);
         $servicio = app(ImpresionService::class);
         $servicio->reimprimir($trabajo, Auth::user(), 'Reimpresión manual desde Spooler IMP-01');
 
@@ -120,6 +133,7 @@ new class () extends Component {
     public function abrirModalEditarImpresora(int $id): void
     {
         $impresora = Impresora::findOrFail($id);
+        $this->autorizarGestionImpresion($impresora);
         $this->impresoraEditandoId = $impresora->id;
         $this->formImpresora = [
             'nombre' => $impresora->nombre,
@@ -139,10 +153,12 @@ new class () extends Component {
 
     public function guardarImpresora(): void
     {
+        $this->autorizarGestionImpresion();
+
         $this->validate([
             'formImpresora.nombre' => 'required|string|max:100',
             'formImpresora.tipo_conexion' => 'required|in:red_ip,usb_local,driver_sistema,driver_navegador,usb_compartida,virtual_simulador',
-            'formImpresora.driver_nombre' => 'nullable|string|max:150',
+            'formImpresora.driver_nombre' => ['nullable', 'string', 'max:150', 'regex:/^[a-zA-Z0-9 _\-\.()\/\\\\]*$/'],
             'formImpresora.puerto' => 'nullable|integer|min:1|max:65535',
             'formImpresora.area' => 'required|string',
             'formImpresora.ancho_columnas' => 'required|integer|in:32,40,42,48',
@@ -150,10 +166,13 @@ new class () extends Component {
 
         if ($this->impresoraEditandoId) {
             $impresora = Impresora::findOrFail($this->impresoraEditandoId);
+            $this->autorizarGestionImpresion($impresora);
             $impresora->update($this->formImpresora);
             $this->mensajeFlash = "Impresora {$impresora->nombre} actualizada correctamente.";
         } else {
-            $impresora = Impresora::create($this->formImpresora);
+            $datos = $this->formImpresora;
+            $datos['sucursal_id'] = Auth::user()?->sucursal_id ?? 1;
+            $impresora = Impresora::create($datos);
             $this->mensajeFlash = "Impresora {$impresora->nombre} guardada y vinculada.";
         }
 

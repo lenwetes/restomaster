@@ -60,7 +60,7 @@ class CrmAutomatizacionService
             $plantilla = $automatizacion->plantillaWhatsapp;
             $contenido = $plantilla
                 ? $plantilla->renderizar($variables)
-                : "¡Hola {$cliente->nombre}! 🍣 Gracias por visitarnos en RestoMaster. Califícanos aquí: {$urlEncuesta}";
+                : "¡Hola {$cliente->nombre}! Gracias por visitarnos en RestoMaster. Califícanos aquí: {$urlEncuesta}";
 
             $job = new DespacharMensajeCrmJob(
                 canal: 'whatsapp',
@@ -89,9 +89,13 @@ class CrmAutomatizacionService
 
         if ($debeEnviarEmail && ! empty($cliente->email)) {
             $plantillaEmail = $automatizacion->plantillaEmail;
-            $asunto = $plantillaEmail?->asunto
-                ? $plantillaEmail->renderizar($variables)
-                : "¿Cómo estuvo tu experiencia en RestoMaster, {$cliente->nombre}? 🍣";
+            $asunto = "¿Cómo estuvo tu experiencia en RestoMaster, {$cliente->nombre}?";
+            if ($plantillaEmail?->asunto) {
+                $asunto = $plantillaEmail->asunto;
+                foreach ($variables as $clave => $valor) {
+                    $asunto = str_replace('{{'.$clave.'}}', (string) $valor, $asunto);
+                }
+            }
             $contenidoHtml = $plantillaEmail?->renderizar($variables);
 
             $jobEmail = new DespacharMensajeCrmJob(

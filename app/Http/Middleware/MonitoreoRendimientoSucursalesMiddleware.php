@@ -54,7 +54,7 @@ class MonitoreoRendimientoSucursalesMiddleware
     protected function registrarMuestraSucursal(Request $request, float $duracionMs): void
     {
         $user = Auth::user();
-        $sucursalId = (int) ($user?->sucursal_id ?? $request->header('X-Sucursal-Id') ?? 1);
+        $sucursalId = (int) ($user?->sucursal_id ?? 1);
 
         $sucursalNombre = 'Sucursal #'.$sucursalId;
         if ($user && $user->sucursal) {

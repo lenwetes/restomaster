@@ -5,7 +5,7 @@ use App\Models\Mesa;
 use App\Models\Pedido;
 use App\Services\CajaService;
 use App\Services\ClienteService;
-use App\Services\DianPosElectronicoService;
+use App\Services\Dian\DianPosElectronicoService;
 use App\Services\ImpresionService;
 use App\Services\PedidoService;
 use Illuminate\Support\Facades\Auth;
@@ -91,10 +91,23 @@ new class () extends Component {
         $this->pedidoId = null;
     }
 
+    protected function autorizarAccesoCobro(?Pedido $pedido = null): void
+    {
+        $user = Auth::user();
+        abort_unless($user && ($user->isCajero() || $user->isGerente() || $user->isAdmin()), 403, 'Solo el personal de caja o gerencia puede operar el terminal de cobro.');
+
+        if ($pedido && ! $user->isAdmin() && $pedido->sucursal_id && $user->sucursal_id && (int) $pedido->sucursal_id !== (int) $user->sucursal_id) {
+            abort(403, 'No tienes autorización para acceder a pedidos de otra sucursal.');
+        }
+    }
+
     protected function cargarDatosPedido(): void
     {
-        $this->pedido = Pedido::with(['items.producto', 'mesa', 'mesero', 'usuario', 'cliente'])
+        $pedido = Pedido::with(['items.producto', 'mesa', 'mesero', 'usuario', 'cliente'])
             ->findOrFail($this->pedidoId);
+
+        $this->autorizarAccesoCobro($pedido);
+        $this->pedido = $pedido;
 
         $this->subtotal = (float) $this->pedido->subtotal;
         $this->descuento = (float) $this->pedido->descuento;
@@ -230,6 +243,8 @@ new class () extends Component {
 
     public function asignarCliente(int $id): void
     {
+        $this->autorizarAccesoCobro($this->pedido);
+
         $this->cliente = Cliente::find($id);
         $this->clienteId = $this->cliente?->id;
         $this->busquedaCliente = '';
@@ -252,6 +267,8 @@ new class () extends Component {
 
     public function desasignarCliente(): void
     {
+        $this->autorizarAccesoCobro($this->pedido);
+
         $this->cliente = null;
         $this->clienteId = null;
         if ($this->pedido) {
@@ -264,6 +281,8 @@ new class () extends Component {
 
     public function guardarNuevoCliente(): void
     {
+        $this->autorizarAccesoCobro($this->pedido);
+
         $this->validate([
             'nuevoClienteNombre' => 'required|string|min:3|max:120',
             'nuevoClienteDocumento' => 'nullable|string|max:30',
@@ -271,16 +290,13 @@ new class () extends Component {
             'nuevoClienteEmail' => 'nullable|email|max:100',
         ]);
 
-        $sucursalId = Auth::user()?->sucursal_id ?? $this->pedido?->sucursal_id ?? 1;
-
         $cliente = Cliente::create([
-            'sucursal_id' => $sucursalId,
             'nombre' => trim($this->nuevoClienteNombre),
             'documento' => trim($this->nuevoClienteDocumento) ?: null,
             'telefono' => trim($this->nuevoClienteTelefono) ?: null,
             'email' => trim($this->nuevoClienteEmail) ?: null,
             'puntos_fidelidad' => 0,
-            'tier' => 'bronce',
+            'tier' => 'ocasional',
             'activo' => true,
         ]);
 
@@ -301,6 +317,11 @@ new class () extends Component {
 
         if (! $this->pedido) {
             $this->errorCobro = 'No hay un pedido activo cargado.';
+            return;
+        }
+
+        if (! $user->isAdmin() && $this->pedido->sucursal_id && $user->sucursal_id && (int) $this->pedido->sucursal_id !== (int) $user->sucursal_id) {
+            $this->errorCobro = 'Operación no autorizada: No puedes cobrar pedidos de otra sucursal.';
             return;
         }
 
@@ -349,17 +370,13 @@ new class () extends Component {
             );
 
             // 1. Emisión de Comprobante / Factura
-            if ($this->tipoFactura === 'fisica') {
+            // Nota: PedidoService::cobrarPedido() ya despacha el ticket térmico físico;
+            // aquí aseguramos la emisión DIAN POS electrónica cuando fue solicitada.
+            if ($this->tipoFactura === 'electronica') {
                 try {
-                    app(ImpresionService::class)->despacharTicketVenta($pedidoActualizado, $user);
+                    app(DianPosElectronicoService::class)->emitirPosElectronico($pedidoActualizado);
                 } catch (\Throwable $e) {
-                    // Log o fallo no bloqueante de impresión física
-                }
-            } elseif ($this->tipoFactura === 'electronica') {
-                try {
-                    app(DianPosElectronicoService::class)->emitirDianPos($pedidoActualizado);
-                } catch (\Throwable $e) {
-                    // DIAN simulada / offline fallback
+                    \Illuminate\Support\Facades\Log::warning("Emisión DIAN POS desde modal falló para pedido {$pedidoActualizado->id}: {$e->getMessage()}");
                 }
             }
 

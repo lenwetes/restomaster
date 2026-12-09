@@ -14,6 +14,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Throwable;
 
 class ImpresionService
@@ -358,16 +359,28 @@ class ImpresionService
         try {
             file_put_contents($tempPath, $contenido);
 
+            if (! preg_match('/^[a-zA-Z0-9 _\-\.()\/\\\\]+$/', $driver)) {
+                $trabajo->update([
+                    'estado' => 'error',
+                    'error_mensaje' => 'Nombre de controlador de impresora inválido.',
+                ]);
+
+                return false;
+            }
+
             if (PHP_OS_FAMILY === 'Windows') {
-                $safeDriver = str_replace("'", "''", $driver);
-                $safePath = str_replace("'", "''", $tempPath);
-                $cmd = "powershell.exe -NoProfile -NonInteractive -Command \"Get-Content -LiteralPath '{$safePath}' -Raw -Encoding UTF8 | Out-Printer -Name '{$safeDriver}'\"";
+                $result = Process::env([
+                    'PRINTER_NAME' => $driver,
+                    'TICKET_PATH' => $tempPath,
+                ])->timeout(10)->run([
+                    'powershell.exe',
+                    '-NoProfile',
+                    '-NonInteractive',
+                    '-Command',
+                    'Get-Content -LiteralPath $env:TICKET_PATH -Raw -Encoding UTF8 | Out-Printer -Name $env:PRINTER_NAME',
+                ]);
 
-                $output = [];
-                $exitCode = 0;
-                exec($cmd, $output, $exitCode);
-
-                if ($exitCode === 0) {
+                if ($result->successful()) {
                     $trabajo->update([
                         'estado' => $trabajo->veces_reimpreso > 0 ? 'reimpreso' : 'enviado',
                         'impreso_en' => now(),
@@ -377,7 +390,7 @@ class ImpresionService
                     return true;
                 }
 
-                $err = implode(' ', $output) ?: "Fallo al enviar a Windows Spooler '{$driver}' (código {$exitCode})";
+                $err = trim($result->errorOutput() ?: $result->output()) ?: "Fallo al enviar a Windows Spooler '{$driver}' (código ".($result->exitCode() ?? -1).')';
                 $trabajo->update([
                     'estado' => 'error',
                     'error_mensaje' => $err,
@@ -386,11 +399,9 @@ class ImpresionService
                 return false;
             } else {
                 // Linux / CUPS
-                $output = [];
-                $exitCode = 0;
-                exec('lp -d '.escapeshellarg($driver).' '.escapeshellarg($tempPath).' 2>&1', $output, $exitCode);
+                $result = Process::timeout(10)->run(['lp', '-d', $driver, $tempPath]);
 
-                if ($exitCode === 0) {
+                if ($result->successful()) {
                     $trabajo->update([
                         'estado' => $trabajo->veces_reimpreso > 0 ? 'reimpreso' : 'enviado',
                         'impreso_en' => now(),
@@ -400,7 +411,7 @@ class ImpresionService
                     return true;
                 }
 
-                $err = implode(' ', $output) ?: "Fallo al enviar a cola CUPS '{$driver}'";
+                $err = trim($result->errorOutput() ?: $result->output()) ?: "Fallo al enviar a cola CUPS '{$driver}'";
                 $trabajo->update([
                     'estado' => 'error',
                     'error_mensaje' => $err,
@@ -437,13 +448,16 @@ class ImpresionService
 
         try {
             if (PHP_OS_FAMILY === 'Windows') {
-                $comando = 'powershell.exe -NoProfile -NonInteractive -Command "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-Printer | Select-Object -ExpandProperty Name"';
-                $output = [];
-                $exitCode = 0;
-                exec($comando, $output, $exitCode);
+                $result = Process::timeout(5)->run([
+                    'powershell.exe',
+                    '-NoProfile',
+                    '-NonInteractive',
+                    '-Command',
+                    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-Printer | Select-Object -ExpandProperty Name',
+                ]);
 
-                if ($exitCode === 0 && ! empty($output)) {
-                    foreach ($output as $linea) {
+                if ($result->successful()) {
+                    foreach (preg_split('/\r\n|\r|\n/', $result->output()) ?: [] as $linea) {
                         $nombre = trim($linea);
                         if (! empty($nombre)) {
                             $impresoras[] = $nombre;
@@ -451,12 +465,14 @@ class ImpresionService
                     }
                 }
             } else {
-                $output = [];
-                exec("lpstat -a 2>/dev/null | awk '{print $1}'", $output);
-                foreach ($output as $linea) {
-                    $nombre = trim($linea);
-                    if (! empty($nombre)) {
-                        $impresoras[] = $nombre;
+                $result = Process::timeout(5)->run(['lpstat', '-a']);
+                if ($result->successful()) {
+                    foreach (preg_split('/\r\n|\r|\n/', $result->output()) ?: [] as $linea) {
+                        $partes = preg_split('/\s+/', trim($linea));
+                        $nombre = trim((string) ($partes[0] ?? ''));
+                        if (! empty($nombre)) {
+                            $impresoras[] = $nombre;
+                        }
                     }
                 }
             }

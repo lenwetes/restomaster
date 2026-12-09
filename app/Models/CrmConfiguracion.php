@@ -10,6 +10,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Crypt;
 
+/**
+ * @property string|null $whatsapp_webhook_secret
+ * @property string|null $whatsapp_access_token
+ */
 #[Fillable([
     'sucursal_id',
     'whatsapp_proveedor',
@@ -49,6 +53,37 @@ class CrmConfiguracion extends Model
      * Accesor tolerante a fallos para WhatsApp Access Token (evita 500 por payload inválido o texto plano heredado).
      */
     protected function whatsappAccessToken(): Attribute
+    {
+        return Attribute::make(
+            get: function (?string $value) {
+                if (empty($value)) {
+                    return null;
+                }
+                try {
+                    return Crypt::decryptString($value);
+                } catch (\Throwable) {
+                    return $value;
+                }
+            },
+            set: function (?string $value) {
+                if (empty($value)) {
+                    return null;
+                }
+                try {
+                    Crypt::decryptString($value);
+
+                    return $value;
+                } catch (\Throwable) {
+                    return Crypt::encryptString($value);
+                }
+            }
+        );
+    }
+
+    /**
+     * Accesor tolerante a fallos para secreto del webhook de WhatsApp.
+     */
+    protected function whatsappWebhookSecret(): Attribute
     {
         return Attribute::make(
             get: function (?string $value) {
@@ -231,7 +266,7 @@ class CrmConfiguracion extends Model
                 'whatsapp_phone_number_id' => config('services.whatsapp.phone_number_id', ''),
                 'whatsapp_waba_id' => config('services.whatsapp.waba_id', ''),
                 'whatsapp_access_token' => config('services.whatsapp.token', ''),
-                'whatsapp_webhook_secret' => config('services.whatsapp.webhook_verify_token', 'restomaster_crm_webhook'),
+                'whatsapp_webhook_secret' => config('services.whatsapp.webhook_verify_token') ?: '',
                 'whatsapp_telefono_pruebas' => '+573001234567',
                 'email_activo' => true,
                 'email_remitente_nombre' => 'RestoMaster Experiencia',

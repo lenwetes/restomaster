@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Compra;
 use App\Models\CompraLinea;
 use App\Models\Insumo;
-use App\Models\MovimientoCaja;
 use App\Models\Proveedor;
 use App\Models\TurnoCaja;
 use App\Models\User;
@@ -291,22 +290,30 @@ class ReposicionRapidaService
             $egresoCajaRegistrado = false;
 
             if ($fuentePago === 'caja_menor' && $montoTotal > 0) {
-                $turnoAbierto = TurnoCaja::whereNull('cierre_en')
+                $sucursalId = $usuario !== null ? $usuario->sucursal_id : (auth()->user()?->sucursal_id);
+
+                $turnoAbierto = TurnoCaja::where('estado', 'abierto')
+                    ->whereNull('cierre_en')
+                    ->when($sucursalId, fn ($q) => $q->whereHas('caja', fn ($cq) => $cq->where('sucursal_id', $sucursalId)))
                     ->latest('apertura_en')
                     ->first();
 
                 if ($turnoAbierto) {
-                    MovimientoCaja::create([
-                        'turno_caja_id' => $turnoAbierto->id,
-                        'user_id' => $userId,
-                        'tipo' => 'egreso',
-                        'concepto' => "Compra urgente reposición: {$cantidad} {$insumo->unidad_medida} de {$insumo->nombre}",
-                        'monto' => $montoTotal,
-                        'metodo_pago' => 'efectivo',
-                        'numero_comprobante' => $doc,
-                    ]);
+                    $autorizador = ($usuario && in_array($usuario->role?->slug, ['admin', 'gerente'], true))
+                        ? $usuario->name
+                        : 'Reposición Inventario';
 
-                    $turnoAbierto->increment('total_egresos', $montoTotal);
+                    app(CajaService::class)->registrarMovimiento(
+                        turno: $turnoAbierto,
+                        tipo: 'egreso',
+                        monto: $montoTotal,
+                        concepto: "Compra urgente reposición: {$cantidad} {$insumo->unidad_medida} de {$insumo->nombre}",
+                        metodoPago: 'efectivo',
+                        comprobante: $doc,
+                        autorizadoPor: $autorizador,
+                        user: $usuario
+                    );
+
                     $egresoCajaRegistrado = true;
                 }
             }

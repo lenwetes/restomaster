@@ -6,6 +6,111 @@
 ---
 
 ## Última Actualización
+2026-12-09 | Antigravity | 🔐 **IMPLEMENTACIÓN 2FA TOTP (RFC 6238) + CIERRE DE FASE 6:**
+- **1. Migración y Servicio TOTP sin Dependencias Externas:**
+  - `database/migrations/2026_12_09_190000_add_two_factor_columns_to_users_table.php`: columnas cifradas `two_factor_secret`, `two_factor_recovery_codes` y `two_factor_confirmed_at` en `users`.
+  - `app/Services/TwoFactorService.php`: implementación RFC 6238 (Base32 160-bit, 6 dígitos, ventana ±30s, `hash_equals`), QR SVG con `BaconQrCode` y 8 códigos de recuperación de un solo uso.
+  - `app/Models/User.php`: campos ocultos en `$hidden`, casts `encrypted` / `encrypted:array` y helper `hasTwoFactorEnabled()`.
+- **2. Reto de Login y Gestión en Perfil:**
+  - `resources/views/livewire/pages/auth/login.blade.php`: intercepta logins con 2FA activo redirigiendo a `/two-factor-challenge` y elimina `|| true` en bloque de botones demo.
+  - `app/Http/Controllers/Auth/TwoFactorChallengeController.php`, `resources/views/auth/two-factor-challenge.blade.php` y `routes/auth.php`: verificación con `throttle:10,1` soportando código TOTP y código de recuperación.
+  - `resources/views/livewire/profile/two-factor-authentication-form.blade.php` integrado en `resources/views/profile.blade.php`: activación con QR, confirmación de 6 dígitos, regeneración de códigos y desactivación protegida por contraseña.
+- **3. Verificación:**
+  - `tests/Feature/TwoFactorAuthenticationTest.php` + `AuthenticationTest` + `AuditoriaOla1/2`: **25/25 tests (81 aserciones) en verde**.
+  - `PHPStan` (0 errores) y `Laravel Pint` (0 errores).
+
+---
+
+## Actualización previa
+2026-12-09 | Antigravity | ♿ **EJECUCIÓN OLA 4 (P2 — ACCESIBILIDAD WCAG 2.2, PWA OFFLINE REAL, SCHEDULER P95 & FIX SCOPES ZONA):**
+- **1. Accesibilidad WCAG 2.2:**
+  - `resources/views/layouts/app.blade.php`: eliminada supresión global de scrollbars (`::-webkit-scrollbar { display: none; }`) y estandarizados scrollbars temáticos finos por defecto (manteniendo `.no-scrollbar` opt-in).
+  - `resources/css/app.css`: añadida regla global `:focus-visible` con anillo de alto contraste (`#e0442e`) para navegación por teclado.
+  - Creado componente reutilizable `<x-modal-aura>` (`resources/views/components/modal-aura.blade.php`) con `role="dialog"`, `aria-modal="true"`, `@keydown.escape.window`, `bg-scrim/80` y botón cerrar `44×44px`.
+  - `resources/views/reservas/crear.blade.php`: eliminados auto-submits `onchange` (violación WCAG 3.2.2), vinculados `<label for>` + `id` y añadido botón explícito "Consultar".
+  - `resources/views/layouts/publico.blade.php`: añadido enlace "Promos" en la barra de navegación móvil para paridad con escritorio.
+- **2. PWA Offline Real y Scheduler:**
+  - `public/sw.js`: versión de caché `restomaster-cache-v3` con cacheo de `fonts.googleapis.com` y `fonts.gstatic.com` para que fuentes e íconos `Material Symbols Outlined` funcionen sin internet.
+  - `routes/console.php`: agendado `restomaster:metricas-p95` cada 15 minutos con `withoutOverlapping` y `onOneServer`.
+- **3. Calidad IDE en `Zona.php` y `mesas/index.blade.php`:**
+  - Estandarizados `scopeDeSucursal` y `scopeActivas` en `app/Models/Zona.php` con `@method static` y limpiada condición redundante en `mesas/index.blade.php:435`.
+- **4. Verificación:**
+  - `npm run build` compilado sin errores.
+  - `PHPStan` (0 errores), `Laravel Pint` (0 errores) y suites `AuditoriaOla1`, `AuditoriaOla2`, `Fase5PublicoReservas` y `Mesas` pasando al 100%.
+
+---
+
+## Actualización previa
+2026-12-09 | Antigravity | 🎨 **EJECUCIÓN OLA 3 (P1/P2 — UI/UX OPERATIVO EN HORA PICO: POS TÁCTIL >=44PX, CRONÓMETRO KDS, POLLING `.visible`, CONTRASTE DARK MODE & NAVBAR REAL):**
+- **1. Estabilidad Frontend y Fuga de Listeners:**
+  - `resources/js/app.js`: protegidos `Livewire.on('notificacion')` y `Livewire.on('enfocar-monto')` con guardas singleton en `window` para evitar acumulación en navegaciones SPA (`livewire:navigated`); `#app-toasts` se resuelve dinámicamente y ahora tiene `aria-live="polite" aria-atomic="true"` en `layouts/app.blade.php`.
+- **2. Cocina KDS (`resources/views/livewire/cocina/kds.blade.php`):**
+  - Corregido bug del cronómetro (ahora muestra los segundos reales transcurridos `diffInSeconds % 60` por comanda en vez de `now()->second`).
+  - Optimizado polling a `wire:poll.10s.visible`, añadidos `wire:key` en pedidos e ítems, ampliados botones `Tomar`/`Prep → Listo`/`Todo Listo`/`Despachar` a `min-h-[44px]` con `wire:loading.attr="disabled"`, y corregido contraste `text-amber-700 → text-amber-400`.
+- **3. Ergonomía Táctil POS (`pos/terminal.blade.php`, `vista-movil.blade.php`, `vista-escritorio.blade.php`, modales POS):**
+  - Polling cambiado a `wire:poll.12s.visible`.
+  - En móvil: steppers `-`/`+` y botón `+` ampliados de `28px` a `44×44px` (`w-11 h-11`) con `aria-label`; eliminado widget flotante vertical solapado; alerta QR adaptada a dark mode; `wire:loading.attr="disabled"` en `enviarACocina` y `atenderPedidoQrActual`.
+  - En escritorio: steppers ampliados a `40×40px` (`w-10 h-10`) con `type="button"` y `aria-label`; corregido typo `"comisionar"` → `"comandar"`; `wire:loading.attr="disabled"` en `enviarACocina` y `solicitarCobroCaja`.
+  - Backdrops `bg-inverse-surface/40` reemplazados por `bg-scrim/80` en `modal-apertura-caja` y `modal-habeas-data`.
+- **4. Polling, Contraste Dark Mode y Navbar Real:**
+  - `caja/control.blade.php`: `wire:poll.10s.visible` y `wire:loading.attr="disabled"` en `cobrarPendiente`.
+  - `mesas/index.blade.php`: `wire:poll.15s.visible`.
+  - `dashboard/ejecutivo.blade.php`: `wire:poll.60s.visible`, sucursal dinámica y erradicación de fugas light-mode (`bg-*-50` / `text-*-700`) en las 4 tarjetas KPI.
+  - `layout/navigation.blade.php`: reemplazados badges estáticos hardcodeados por sucursal real del usuario, estado real de `TurnoCaja` (`Caja Abierta`/`Caja Cerrada`), ambiente DIAN real y pie limpio sin `Ping 14ms` ficticio.
+- **5. Verificación:**
+  - `npm run build` compilado sin errores.
+  - Suites `PosTerminalComponentTest`, `CajaControlComponentTest`, `MesasComponentTest` y `CentralizacionCobrosTest` pasando al 100%.
+
+---
+
+## Actualización previa
+2026-12-09 | Antigravity | 🔒 **EJECUCIÓN OLA 2 (P1 — SEGURIDAD ALTA, PORTAL CLIENTE, INTEGRIDAD CAJA/PEDIDOS, DELIVERY/CRM & ÍNDICES POSTGRESQL 18):**
+- **1. CSRF, TrustedProxies, Sync Offline y Reverb:**
+  - `bootstrap/app.php` + `config/app.php` + `AppServiceProvider.php`: restringida exención CSRF solo a `api/webhooks/*` y `api/reservas` (protegiendo `POST /api/pos/sincronizar-offline`), y reemplazado `trustProxies('*')` por `TRUSTED_PROXIES` configurable vía `config('app.trusted_proxies')`.
+  - `PosOfflineSyncController.php`: eliminado fallback a `User::first()`, validación estricta de payload, bloqueo IDOR multi-sucursal, respuesta de error genérica y disparo de `PedidoService::enviarACocina()`.
+  - `routes/channels.php`: exigida verificación de rol en canales privados `caja.{sucursalId}` y `cocina.{sucursalId}`.
+  - `MonitoreoRendimientoSucursalesMiddleware.php`: ignorado header no confiable `X-Sucursal-Id` para anónimos (anti-DoS de caché).
+- **2. Endurecimiento Portal Cliente (OAuth & Magic Link):**
+  - `AuthCliente.php` y `AuthClienteController.php`: eliminado soporte de `auth_token` por query string y comparación `.orWhere('auth_token', $token)` en texto plano; eliminado `->stateless()` en Google OAuth (CSRF `state` activo); Magic Links ahora son de **un solo uso** (nonce anti-replay en caché).
+  - `ClienteSocialAccount.php`: cifrado `'encrypted'` y `$hidden` en `provider_token` y `provider_refresh_token`.
+- **3. AuthZ, Integridad Financiera y Restauración SQL:**
+  - `impresion/index.blade.php` y `promociones/index.blade.php`: autorización estricta `admin`/`gerente` en todos los métodos mutantes y validación allowlist de `driver_nombre`.
+  - `CajaService.php`: validación `>= 0` en apertura/arqueo y `lockForUpdate()` en `cerrarTurno()`.
+  - `PedidoService.php`: `lockForUpdate()` en canje de puntos, bloqueo de cobro sobre pedidos `cancelado`, eliminación de envío duplicado de encuestas e invalidación correcta de caché `pos.terminal.mesas.sucursal.*`.
+  - `ConfiguracionService.php`: `validarVolcadoSql()` endurecido a allowlist estricta (solo comentarios `--` y sentencias `INSERT INTO`).
+- **4. Flujos Delivery, CRM e Índices PostgreSQL 18:**
+  - `DeliveryService.php`: cobro contra entrega ahora emite factura DIAN POS, despacha ticket térmico y programa encuesta/CRM.
+  - `CrmAutomatizacionService.php`: corregido asunto de correo (interpolando `$plantillaEmail->asunto` en vez de renderizar el cuerpo) y eliminados emojis residuales `🍣`.
+  - Migración `2026_12_09_180000_add_hot_path_composite_indexes.php`: añadidos 7 índices compuestos sobre `pedidos`, `items_pedido`, `movimientos_inventario`, `notificaciones_usuario` y `turnos_caja`.
+- **5. Verificación:**
+  - `AuditoriaOla1SeguridadYFlujosTest` + `AuditoriaOla2SeguridadYFlujosTest`: **16/16 tests (39 aserciones) en verde**.
+  - `PHPStan` (0 errores) y `Laravel Pint` (0 errores).
+
+---
+
+## Actualización previa
+2026-12-09 | Antigravity | 🛡️ **AUDITORÍA INTEGRAL + EJECUCIÓN OLA 1 (P0 — 35 CVEs COMPOSER, 5 CRÍTICOS SEGURIDAD, DIAN, CxP PARCIAL, CAJA MENOR & TIMEOUT IMPRESIÓN):**
+- **1. Parcheo de Dependencias y Dockerfile:**
+  - `composer.json` / `composer.lock`: restringido `predis/predis` a `^3.6` y actualizados `laravel/framework` (`v13.33.0 → v13.46.0`), `livewire/livewire` (`v4.4.4 → v4.4.12`), `symfony/*` (`v7.4.24-25`), `phpseclib` (`4.0.4`). `composer audit` = **0 vulnerabilidades de seguridad** (35 advisories cerrados).
+  - `Dockerfile`: fijada imagen `php:8.3.37-fpm-alpine` (parche *PHP2Shell* / *PHP-FPM Request Smuggling*) y eliminado downgrade HTTP en `/etc/apk/repositories`.
+- **2. Cierre de los 5 Hallazgos Críticos de Seguridad:**
+  - `PasarelaPagoService.php`: verificación fail-closed en Bold y Wompi, `hash_equals()`, ventana anti-replay de timestamp (±5 min), `DB::transaction` + `lockForUpdate()` + validación de monto e idempotencia; eliminados secretos literales de fallback en `config/services.php`.
+  - `docker-compose.yml` / `docker-compose.coolify.yml` / `docker-compose.yaml`: eliminados `APP_KEY`, `DB_PASSWORD`, `REVERB_APP_KEY`, `REVERB_APP_SECRET` y `DEMO_USERS_PASSWORD` hardcodeados; `AUTO_SEED_DEMO=false` y `SESSION_SECURE_COOKIE=true` por defecto.
+  - `Impresora.php` e `ImpresionService.php`: reemplazado `exec("powershell.exe ...")` por `Process::env(...)->timeout(5/10)->run([...])` con allowlist de caracteres en `driver_nombre` (cierra OS Command Injection y el timeout fatal de 120s en `ImpresorasLocalesUsbTest`).
+  - `crm/index.blade.php` y `CrmConfiguracion.php`: enmascarados `whatsapp_access_token` y `whatsapp_webhook_secret` (cifrado en modelo, ocultos para `cajero`), preservados al guardar y añadido `$this->autorizarAdminOGerente()` en `enviarDifusionVip`, `generarAutomatizacionConIa` y `guardarAutomatizacionGenerada`.
+  - `CrmWebhookController.php`: verificación fail-closed cuando falta secreto de firma, `hash_equals()` en `verificar()` y eliminado fallback `'restomaster_crm_webhook'`.
+- **3. Bugs Críticos de Flujo Financiero y Fiscal:**
+  - `CuentasPorPagarService.php` y `cxp/index.blade.php`: incluidas cuentas en estado `parcial` (`whereIn(['pendiente', 'parcial'])`) en listados, totales y saldos por proveedor.
+  - `modal-cobro-unificado.blade.php`: corregido namespace/método `App\Services\Dian\DianPosElectronicoService::emitirPosElectronico()`, eliminada doble impresión de ticket, añadido control RBAC + `sucursal_id` en `abrir`/`asignarCliente`/`desasignarCliente`/`guardarNuevoCliente`/`confirmarCobro` y corregido `'tier' => 'ocasional'`.
+  - `DianPosElectronicoService.php` y `PedidoService.php`: corregido `$pedido->cliente->documento` (en lugar de `identificacion`) y garantizada emisión DIAN incluso en pedidos sin `mesero_id`.
+  - `ReposicionRapidaService.php`: egresos de `caja_menor` filtrados por sucursal y delegados a `CajaService::registrarMovimiento()` (recalcula `monto_esperado_efectivo` y genera `AsientoContable`).
+- **4. Verificación:**
+  - Nueva suite `tests/Feature/AuditoriaOla1SeguridadYFlujosTest.php` (8 tests) + 36 tests previos (`ImpresorasLocalesUsbTest`, `CentralizacionCobrosTest`, `ReposicionRapidaInsumoTest`, `CrmAutomatizacionesTest`, `RemediacionInfraSeguridadTest`) pasando al 100%.
+  - `PHPStan` (0 errores en todos los archivos modificados), `Laravel Pint` (0 errores, incluyendo corrección de 3 Jobs) y `composer audit` (0 advisories).
+
+---
+
+## Actualización previa
 2026-10-08 | Antigravity | 🛡️ **RESOLUCIÓN ERRORES CODE QUALITY CI EN GITHUB ACTIONS (PHPSTAN 100% EN VERDE):**
 - **1. Causa Raíz Identificada:**
   - En la última incorporación de metadatos enriquecidos de cobro (`solicitarCobroCaja`), se añadió `$pedido->mesa?->numero`.

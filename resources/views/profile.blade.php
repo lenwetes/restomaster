@@ -28,6 +28,11 @@
                 <livewire:profile.update-password-form />
             </div>
 
+            <!-- Tarjeta: Autenticación en Dos Pasos (2FA TOTP) -->
+            <div class="p-6 sm:p-8 bg-surface-container-low border border-surface-container-highest rounded-2xl shadow-xl">
+                <livewire:profile.two-factor-authentication-form />
+            </div>
+
             <!-- Tarjeta: Trazabilidad y Gestión de Cuentas -->
             <div class="p-6 sm:p-8 bg-surface-container-low/70 border border-surface-container-highest rounded-2xl shadow-lg">
                 <div class="flex items-start gap-3.5">

@@ -51,7 +51,7 @@ class DianPosElectronicoService
         $impuestoInc = round($total - $baseGravable, 2);
 
         // Datos del adquiriente / cliente
-        $clienteNit = $datosCliente['nit'] ?? $pedido->cliente?->identificacion ?? '222222222222';
+        $clienteNit = $datosCliente['nit'] ?? ($pedido->cliente !== null ? $pedido->cliente->documento : null) ?? '222222222222';
         $clienteNombre = $datosCliente['nombre'] ?? $pedido->nombre_cliente ?? $pedido->cliente?->nombre ?? 'Consumidor Final';
 
         // 3. Cálculo de CUFE oficial según fórmula DIAN (SHA-384)

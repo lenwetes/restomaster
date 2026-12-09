@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use App\Livewire\Actions\Logout;
 use Illuminate\Support\Facades\Route;
@@ -12,6 +13,13 @@ Route::middleware('guest')->group(function () {
     Volt::route('login', 'pages.auth.login')
         ->middleware('throttle:15,1')
         ->name('login');
+
+    Route::get('two-factor-challenge', [TwoFactorChallengeController::class, 'create'])
+        ->name('two-factor.login');
+
+    Route::post('two-factor-challenge', [TwoFactorChallengeController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('two-factor.verify');
 
     Volt::route('forgot-password', 'pages.auth.forgot-password')
         ->name('password.request');

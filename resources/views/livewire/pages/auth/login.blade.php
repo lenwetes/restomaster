@@ -24,6 +24,20 @@ new #[Layout('layouts.guest')] class extends Component {
 
         $this->form->authenticate();
 
+        $user = Auth::user();
+        if ($user && $user->hasTwoFactorEnabled()) {
+            $remember = (bool) $this->form->remember;
+            Auth::logout();
+            Session::regenerate();
+            Session::put('two_factor:id', $user->id);
+            Session::put('two_factor:remember', $remember);
+            Session::put('two_factor:expires_at', now()->addMinutes(10)->timestamp);
+
+            $this->redirect(route('two-factor.login', absolute: false), navigate: false);
+
+            return;
+        }
+
         Session::regenerate();
 
         if (Auth::user()?->role?->slug === 'mesero') {
@@ -176,7 +190,7 @@ new #[Layout('layouts.guest')] class extends Component {
             </div>
         </form>
 
-        @if(app()->environment('local', 'testing') || config('auth.demo_password') || true)
+        @if(app()->environment('local', 'testing') || config('auth.demo_password'))
             <!-- 1-Click Role Fillers (Demo / Test) with Vibrant Role Badges -->
             <div class="mt-8 pt-6 border-t border-[#432f26]/60 space-y-3">
                 <div class="flex items-center justify-between">

@@ -11,6 +11,7 @@ use App\Events\SolicitudCobroEnviada;
 use App\Jobs\EnviarEncuestaClienteJob;
 use App\Models\AsientoContable;
 use App\Models\Cliente;
+use App\Models\CrmAutomatizacion;
 use App\Models\ItemPedido;
 use App\Models\Mesa;
 use App\Models\MovimientoCaja;
@@ -115,7 +116,7 @@ class PedidoService
                 }
 
                 if ($clienteId && $puntosCanjeados > 0) {
-                    $cliente = Cliente::find($clienteId);
+                    $cliente = Cliente::whereKey($clienteId)->lockForUpdate()->first();
                     if (! $cliente) {
                         throw new \InvalidArgumentException('El cliente especificado no existe.');
                     }
@@ -233,6 +234,10 @@ class PedidoService
         }
 
         Cache::forget('pos.terminal.mesas');
+        Cache::forget('pos.terminal.mesas.sucursal.all');
+        if ($pedido instanceof Pedido && $pedido->sucursal_id) {
+            Cache::forget('pos.terminal.mesas.sucursal.'.$pedido->sucursal_id);
+        }
         Cache::forget('pos.terminal.categorias');
 
         // Broadcast y persistencia de alerta al mesero responsable
@@ -301,6 +306,7 @@ class PedidoService
             // H5 FIX: Bloqueo pesimista e idempotencia para evitar cobros dobles por race condition
             $pedido = Pedido::where('id', $pedido->id)->lockForUpdate()->firstOrFail();
             abort_if($pedido->estado === 'pagado', 400, 'El pedido ya se encuentra pagado.');
+            abort_if($pedido->estado === 'cancelado', 400, 'No se puede cobrar un pedido cancelado.');
 
             // Fase 8.1: el cobro directo del mesero queda revocado; solo caja lo procesa.
             $user = auth()->user();
@@ -411,13 +417,20 @@ class PedidoService
             // Acumular puntos de fidelización si el pedido está asociado a un comensal
             app(FidelizacionService::class)->acumularPuntosPorPedido($pedido);
 
-            // Programar envío de encuesta de satisfacción (F7-07)
+            // Programar envío de encuesta de satisfacción (F7-07) sin duplicar entre CRM y Job directo
             if ($pedido->cliente_id) {
-                EnviarEncuestaClienteJob::dispatch($pedido->id);
-                try {
-                    app(CrmAutomatizacionService::class)->procesarCobroPedido($pedido);
-                } catch (\Throwable $e) {
-                    Log::warning("CRM Error post-cobro pedido: {$e->getMessage()}");
+                $crmActivo = CrmAutomatizacion::where('evento_disparador', 'post_cobro')
+                    ->where('activo', true)
+                    ->exists();
+
+                if ($crmActivo) {
+                    try {
+                        app(CrmAutomatizacionService::class)->procesarCobroPedido($pedido);
+                    } catch (\Throwable $e) {
+                        Log::warning("CRM Error post-cobro pedido: {$e->getMessage()}");
+                    }
+                } else {
+                    EnviarEncuestaClienteJob::dispatch($pedido->id);
                 }
             }
 
@@ -506,6 +519,14 @@ class PedidoService
             ->where('datos->pedido_id', $pedido->id)
             ->update(['leida' => true, 'leida_en' => now()]);
 
+        $cufe = null;
+        try {
+            $facturaDian = app(DianPosElectronicoService::class)->emitirPosElectronico($pedido);
+            $cufe = $facturaDian->cufe;
+        } catch (\Throwable $e) {
+            Log::warning("Emisión POS Electrónico DIAN pospuesta o en contingencia para pedido {$pedido->id}: {$e->getMessage()}");
+        }
+
         if (! $meseroId) {
             return;
         }
@@ -531,14 +552,6 @@ class PedidoService
             'leida' => false,
             'created_at' => now(),
         ]);
-
-        $cufe = null;
-        try {
-            $facturaDian = app(DianPosElectronicoService::class)->emitirPosElectronico($pedido);
-            $cufe = $facturaDian->cufe;
-        } catch (\Throwable $e) {
-            Log::warning("Emisión POS Electrónico DIAN pospuesta o en contingencia para pedido {$pedido->id}: {$e->getMessage()}");
-        }
 
         broadcast(new PagoProcesadoPorCaja(
             pedidoId: $pedido->id,

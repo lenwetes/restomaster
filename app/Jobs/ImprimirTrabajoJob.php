@@ -5,11 +5,12 @@ namespace App\Jobs;
 use App\Models\TrabajoImpresion;
 use App\Services\ImpresionService;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
 class ImprimirTrabajoJob implements ShouldQueue
 {
-    use \Illuminate\Foundation\Queue\Queueable;
+    use Queueable;
 
     public int $tries = 3;
 

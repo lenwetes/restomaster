@@ -920,7 +920,7 @@ new class () extends Component {
 
 <div 
     class="space-y-6 relative"
-    wire:poll.4s="verificarNuevasSolicitudesCobro"
+    wire:poll.10s.visible="verificarNuevasSolicitudesCobro"
     x-data="{
         sonarCampana() {
             try {
@@ -1121,7 +1121,7 @@ new class () extends Component {
                 </div>
                 <div class="flex justify-end gap-2 pt-1">
                     <button type="button" wire:click="cerrarCobroPendiente" class="rounded-xl px-4 py-2.5 font-bold text-on-surface-variant hover:bg-surface-container-high cursor-pointer min-h-[44px]">Cancelar</button>
-                    <button type="button" wire:click="cobrarPendiente" class="rounded-xl bg-secondary px-5 py-2.5 font-black text-white shadow-sm hover:bg-secondary-fixed-dim cursor-pointer min-h-[44px]">Confirmar cobro</button>
+                    <button type="button" wire:click="cobrarPendiente" wire:loading.attr="disabled" class="rounded-xl bg-secondary px-5 py-2.5 font-black text-white shadow-sm hover:bg-secondary-fixed-dim cursor-pointer min-h-[44px] disabled:opacity-50">Confirmar cobro</button>
                 </div>
             </div>
         </div>

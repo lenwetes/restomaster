@@ -167,18 +167,19 @@
                     @endif
 
                     @if($pedidoQrPendiente)
-                        <div class="rounded-2xl border border-amber-300 bg-amber-50 p-2.5 flex items-center justify-between gap-2 shadow-xs animate-pulse">
+                        <div class="rounded-2xl border border-amber-500/40 bg-amber-500/15 p-2.5 flex items-center justify-between gap-2 shadow-xs animate-pulse">
                             <div class="flex items-center gap-2 min-w-0">
-                                <span class="material-symbols-outlined text-amber-700 text-[20px] shrink-0">notifications_active</span>
+                                <span class="material-symbols-outlined text-amber-400 text-[20px] shrink-0">notifications_active</span>
                                 <div class="min-w-0">
-                                    <span class="block text-[10px] font-black uppercase text-amber-900 leading-tight">Pedido QR Recibido</span>
-                                    <span class="text-[11px] font-bold text-amber-800 truncate block">{{ $pedidoQrPendiente->nombre_cliente ?? 'Comensal' }} ({{ $pedidoQrPendiente->items->count() }} platos)</span>
+                                    <span class="block text-[10px] font-black uppercase text-amber-300 leading-tight">Pedido QR Recibido</span>
+                                    <span class="text-[11px] font-bold text-amber-100 truncate block">{{ $pedidoQrPendiente->nombre_cliente ?? 'Comensal' }} ({{ $pedidoQrPendiente->items->count() }} platos)</span>
                                 </div>
                             </div>
                             <button 
                                 wire:click="atenderPedidoQrActual"
+                                wire:loading.attr="disabled"
                                 type="button"
-                                class="px-2.5 py-1.5 rounded-xl bg-primary text-on-primary text-[11px] font-black shadow-sm hover:bg-primary/90 active:scale-95 transition cursor-pointer shrink-0"
+                                class="min-h-[44px] px-3 py-2 rounded-xl bg-primary text-on-primary text-[11px] font-black shadow-sm hover:bg-primary/90 active:scale-95 transition cursor-pointer shrink-0 disabled:opacity-50"
                             >
                                 Tomar Mesa
                             </button>
@@ -217,9 +218,10 @@
                             <button 
                                 type="button" 
                                 wire:click="enviarACocina" 
+                                wire:loading.attr="disabled"
                                 id="btnCocinaHeader"
                                 @disabled(empty($carrito) || ($tipo === 'mesa' && !$mesaId)) 
-                                class="px-3 py-1.5 rounded-xl bg-primary hover:bg-primary-container text-[11px] font-black text-on-primary shadow-sm disabled:opacity-40 active:scale-95 cursor-pointer"
+                                class="min-h-[44px] px-3.5 py-2 rounded-xl bg-primary hover:bg-primary-container text-[11px] font-black text-on-primary shadow-sm disabled:opacity-40 active:scale-95 cursor-pointer"
                             >
                                 Cocina
                             </button>
@@ -408,19 +410,21 @@
                                         <button 
                                             type="button" 
                                             wire:click="decrementarCantidad({{ $prod->id }})" 
-                                            class="w-7 h-7 rounded-lg bg-surface-container-lowest text-on-surface font-black text-xs flex items-center justify-center shadow-2xs active:scale-90 cursor-pointer"
+                                            class="w-11 h-11 rounded-lg bg-surface-container-lowest text-on-surface font-black text-base flex items-center justify-center shadow-2xs active:scale-90 cursor-pointer"
                                             title="Disminuir"
+                                            aria-label="Disminuir cantidad de {{ $prod->nombre }}"
                                         >
                                             -
                                         </button>
-                                        <span class="w-5 text-center font-mono font-black text-xs text-primary">
+                                        <span class="w-6 text-center font-mono font-black text-xs text-primary">
                                             {{ $carrito[$prod->id]['cantidad'] }}
                                         </span>
                                         <button 
                                             type="button" 
                                             wire:click="incrementarCantidad({{ $prod->id }})" 
-                                            class="w-7 h-7 rounded-lg bg-primary text-on-primary font-black text-xs flex items-center justify-center shadow-2xs active:scale-90 cursor-pointer"
+                                            class="w-11 h-11 rounded-lg bg-primary text-on-primary font-black text-base flex items-center justify-center shadow-2xs active:scale-90 cursor-pointer"
                                             title="Aumentar"
+                                            aria-label="Aumentar cantidad de {{ $prod->nombre }}"
                                         >
                                             +
                                         </button>
@@ -429,8 +433,9 @@
                                     <button 
                                         type="button" 
                                         wire:click="agregarProducto({{ $prod->id }})" 
-                                        class="w-10 h-10 rounded-xl bg-primary text-on-primary flex items-center justify-center font-black text-lg shadow-sm hover:bg-primary-container active:scale-90 transition-all cursor-pointer"
+                                        class="w-11 h-11 rounded-xl bg-primary text-on-primary flex items-center justify-center font-black text-lg shadow-sm hover:bg-primary-container active:scale-90 transition-all cursor-pointer"
                                         title="Agregar a la comanda"
+                                        aria-label="Agregar {{ $prod->nombre }} a la comanda"
                                     >
                                         +
                                     </button>
@@ -445,46 +450,6 @@
                     @endforelse
                 </div>
                 
-                <!-- BARRA DE NAVEGACIÓN VERTICAL MÓVIL (Subir / Bajar / Categorías Rápido) -->
-                <div 
-                    class="absolute right-2 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1.5 p-1 rounded-2xl bg-surface-container-lowest/90 backdrop-blur-md border border-surface-container-high shadow-lg"
-                    role="navigation"
-                    aria-label="Controles verticales del menú"
-                >
-                    <!-- Botón Subir al Inicio -->
-                    <button 
-                        type="button" 
-                        @click="scrollMenuTop()"
-                        class="w-7 h-7 rounded-xl bg-surface-container hover:bg-primary hover:text-on-primary text-on-surface-variant flex items-center justify-center shadow-2xs transition-all active:scale-90 cursor-pointer"
-                        title="Subir al inicio del menú"
-                        aria-label="Subir al inicio"
-                    >
-                        <span class="material-symbols-outlined text-[16px]">arrow_upward</span>
-                    </button>
-
-                    <!-- Botón Desplegar Rejilla de Categorías -->
-                    <button 
-                        type="button" 
-                        @click="mostrarSelectorCategorias = true"
-                        class="w-7 h-7 rounded-xl bg-primary/10 hover:bg-primary text-primary hover:text-on-primary flex items-center justify-center shadow-2xs transition-all active:scale-90 cursor-pointer"
-                        title="Menú de categorías completo"
-                        aria-label="Ver todas las categorías"
-                    >
-                        <span class="material-symbols-outlined text-[16px]">category</span>
-                    </button>
-
-                    <!-- Botón Bajar al Final -->
-                    <button 
-                        type="button" 
-                        @click="scrollMenuBottom()"
-                        class="w-7 h-7 rounded-xl bg-surface-container hover:bg-primary hover:text-on-primary text-on-surface-variant flex items-center justify-center shadow-2xs transition-all active:scale-90 cursor-pointer"
-                        title="Bajar al final del menú"
-                        aria-label="Bajar al final"
-                    >
-                        <span class="material-symbols-outlined text-[16px]">arrow_downward</span>
-                    </button>
-                </div>
-
                 <!-- MODAL SELECTOR DE CATEGORÍAS (Centrado en Pantalla con Backdrop Viewport) -->
                 <div 
                     x-show="mostrarSelectorCategorias" 

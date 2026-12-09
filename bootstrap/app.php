@@ -16,7 +16,6 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
         $middleware->web(append: [
             EnsureUserIsActive::class,
             MonitoreoRendimientoSucursalesMiddleware::class,
@@ -25,7 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureUserHasRole::class,
         ]);
         $middleware->validateCsrfTokens(except: [
-            'api/*',
+            'api/webhooks/*',
+            'api/reservas',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

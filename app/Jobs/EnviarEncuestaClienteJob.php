@@ -6,11 +6,12 @@ use App\Models\Cliente;
 use App\Models\Pedido;
 use App\Services\EncuestaService;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 
 class EnviarEncuestaClienteJob implements ShouldQueue
 {
-    use \Illuminate\Foundation\Queue\Queueable;
+    use Queueable;
 
     public function __construct(public int $pedidoId) {}
 

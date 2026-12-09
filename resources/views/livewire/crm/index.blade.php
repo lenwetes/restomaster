@@ -165,6 +165,8 @@ new class extends Component
 
     public function enviarDifusionVip(): void
     {
+        $this->autorizarAdminOGerente();
+
         $query = Cliente::where('vip_estado', Cliente::VIP_ESTADO_ACTIVO);
 
         if ($this->difusionSegmento === 'individual' && $this->difusionClienteIndividualId) {
@@ -256,6 +258,8 @@ new class extends Component
 
     public function generarAutomatizacionConIa(): void
     {
+        $this->autorizarAdminOGerente();
+
         $this->errorAsistenteIa = null;
         $this->exitoAsistenteIa = null;
 
@@ -280,6 +284,8 @@ new class extends Component
 
     public function guardarAutomatizacionGenerada(): void
     {
+        $this->autorizarAdminOGerente();
+
         if (! $this->flujoGeneradoIa) {
             return;
         }
@@ -384,11 +390,12 @@ new class extends Component
     {
         try {
             $config = CrmConfiguracion::activa();
+            $esAdminOGerente = in_array(Auth::user()?->role?->slug, ['admin', 'gerente'], true);
             $this->whatsapp_proveedor = $config->whatsapp_proveedor ?? 'meta_cloud';
-            $this->whatsapp_phone_number_id = (string) ($config->whatsapp_phone_number_id ?? '');
-            $this->whatsapp_waba_id = (string) ($config->whatsapp_waba_id ?? '');
-            $this->whatsapp_access_token = (string) ($config->whatsapp_access_token ?? '');
-            $this->whatsapp_webhook_secret = (string) ($config->whatsapp_webhook_secret ?? '');
+            $this->whatsapp_phone_number_id = $esAdminOGerente ? (string) ($config->whatsapp_phone_number_id ?? '') : '';
+            $this->whatsapp_waba_id = $esAdminOGerente ? (string) ($config->whatsapp_waba_id ?? '') : '';
+            $this->whatsapp_access_token = ($esAdminOGerente && $config->whatsapp_access_token) ? '••••••••••••••••' : '';
+            $this->whatsapp_webhook_secret = ($esAdminOGerente && $config->whatsapp_webhook_secret) ? '••••••••••••••••' : '';
             $this->whatsapp_telefono_pruebas = (string) ($config->whatsapp_telefono_pruebas ?? '');
             $this->email_activo = (bool) ($config->email_activo ?? true);
             $this->email_remitente_nombre = (string) ($config->email_remitente_nombre ?? '');
@@ -585,8 +592,6 @@ new class extends Component
             'whatsapp_proveedor' => $this->whatsapp_proveedor,
             'whatsapp_phone_number_id' => $this->whatsapp_phone_number_id,
             'whatsapp_waba_id' => $this->whatsapp_waba_id,
-            'whatsapp_access_token' => $this->whatsapp_access_token,
-            'whatsapp_webhook_secret' => $this->whatsapp_webhook_secret,
             'whatsapp_telefono_pruebas' => $this->whatsapp_telefono_pruebas,
             'email_activo' => $this->email_activo,
             'email_remitente_nombre' => $this->email_remitente_nombre,
@@ -602,6 +607,14 @@ new class extends Component
             'delay_encuesta_minutos' => $this->delay_encuesta_minutos,
             'winback_dias_inactividad' => $this->winback_dias_inactividad,
         ];
+
+        if (! empty($this->whatsapp_access_token) && ! str_starts_with($this->whatsapp_access_token, '••••')) {
+            $datos['whatsapp_access_token'] = $this->whatsapp_access_token;
+        }
+
+        if (! empty($this->whatsapp_webhook_secret) && ! str_starts_with($this->whatsapp_webhook_secret, '••••')) {
+            $datos['whatsapp_webhook_secret'] = $this->whatsapp_webhook_secret;
+        }
 
         if (! empty($this->email_smtp_password) && ! str_starts_with($this->email_smtp_password, '••••')) {
             $datos['email_smtp_password'] = $this->email_smtp_password;

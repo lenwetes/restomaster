@@ -432,7 +432,7 @@ new class extends Component
             $zona->update($datos);
         } else {
             $datos['slug'] = \Illuminate\Support\Str::slug($datos['nombre']);
-            if (! $this->zonaEditandoId && \App\Models\Zona::deSucursal($this->sucursalEnContexto())->where('slug', $datos['slug'])->exists()) {
+            if (\App\Models\Zona::deSucursal($this->sucursalEnContexto())->where('slug', $datos['slug'])->exists()) {
                 // Flash en vez de abort(422): un abort en una acción Livewire devuelve
                 // respuesta de error sin re-render, por lo que el motivo nunca sería visible.
                 $this->mensajeFlash = 'Ya existe una zona con ese nombre en esta sucursal.';
@@ -723,7 +723,7 @@ new class extends Component
     }
 }; ?>
 
-<div class="space-y-6" wire:poll.10s>
+<div class="space-y-6" wire:poll.15s.visible>
     <!-- Header Operativo (Aura Gastro Expressive OS) -->
     <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-surface-container-lowest p-5 rounded-3xl border border-surface-container-highest shadow-sm">
         <div>

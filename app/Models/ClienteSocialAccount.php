@@ -23,6 +23,19 @@ class ClienteSocialAccount extends Model
 {
     use HasFactory;
 
+    protected $hidden = [
+        'provider_token',
+        'provider_refresh_token',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'provider_token' => 'encrypted',
+            'provider_refresh_token' => 'encrypted',
+        ];
+    }
+
     public function cliente(): BelongsTo
     {
         return $this->belongsTo(Cliente::class);

@@ -9,6 +9,7 @@ use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -133,50 +134,68 @@ class PasarelaPagoService
      */
     public function verificarFirmaWebhook(string $proveedor, array $payload, ?string $signatureHeader = null): bool
     {
-        if (app()->environment('testing')) {
-            return true;
-        }
-
         $proveedor = strtolower($proveedor);
 
         if ($proveedor === 'wompi') {
-            $secret = config('services.wompi.events_secret');
-            if (! $secret) {
-                return true;
+            $secret = (string) config('services.wompi.events_secret', '');
+            if ($secret === '') {
+                Log::warning('Webhook Wompi rechazado: WOMPI_EVENTS_SECRET no configurado.');
+
+                return false;
             }
 
-            // Wompi calcula checksum SHA256 sobre las propiedades del evento + secret
+            // Wompi calcula checksum SHA256 sobre propiedades del evento + timestamp + secret
             $signatureObj = $payload['signature'] ?? [];
             $properties = $signatureObj['properties'] ?? [];
             $receivedChecksum = $signatureObj['checksum'] ?? null;
+            $timestamp = $payload['timestamp'] ?? null;
 
-            if (! $receivedChecksum || empty($properties)) {
+            if (! is_string($receivedChecksum) || $receivedChecksum === '' || empty($properties)) {
                 return false;
+            }
+
+            if ($timestamp !== null) {
+                if (! is_numeric($timestamp) || abs(now()->timestamp - (int) $timestamp) > 300) {
+                    Log::warning('Webhook Wompi rechazado: timestamp fuera de ventana permitida.');
+
+                    return false;
+                }
             }
 
             $concatenated = '';
             foreach ($properties as $propPath) {
-                $parts = explode('.', $propPath);
-                $curr = $payload;
+                $parts = explode('.', (string) $propPath);
+                $curr = $payload['data'] ?? $payload;
                 foreach ($parts as $p) {
-                    $curr = $curr[$p] ?? '';
+                    $curr = is_array($curr) ? ($curr[$p] ?? '') : '';
                 }
-                $concatenated .= $curr;
+                if ($curr === '') {
+                    $curr = $payload;
+                    foreach ($parts as $p) {
+                        $curr = is_array($curr) ? ($curr[$p] ?? '') : '';
+                    }
+                }
+                $concatenated .= (string) $curr;
+            }
+            if ($timestamp !== null) {
+                $concatenated .= (string) $timestamp;
             }
             $concatenated .= $secret;
 
-            return hash('sha256', $concatenated) === $receivedChecksum;
+            return hash_equals(hash('sha256', $concatenated), $receivedChecksum);
         }
 
         if ($proveedor === 'bold') {
-            $secret = config('services.bold.secret_key');
-            if (! $secret || ! $signatureHeader) {
-                return true;
+            $secret = (string) config('services.bold.secret_key', '');
+            if ($secret === '' || ! is_string($signatureHeader) || trim($signatureHeader) === '') {
+                Log::warning('Webhook Bold rechazado: secreto no configurado o firma ausente.');
+
+                return false;
             }
 
-            $computed = hash_hmac('sha256', json_encode($payload), $secret);
+            $computed = hash_hmac('sha256', (string) json_encode($payload), $secret);
 
-            return hash_equals($computed, $signatureHeader);
+            return hash_equals($computed, trim($signatureHeader));
         }
 
         return false;
@@ -197,7 +216,7 @@ class PasarelaPagoService
             $data = $payload['data']['transaction'] ?? [];
             $referencia = $data['reference'] ?? null;
             $transaccionId = $data['id'] ?? null;
-            $statusRaw = strtoupper($data['status'] ?? '');
+            $statusRaw = strtoupper((string) ($data['status'] ?? ''));
             $estado = match ($statusRaw) {
                 'APPROVED' => 'aprobado',
                 'DECLINED', 'ERROR' => 'rechazada',
@@ -208,7 +227,7 @@ class PasarelaPagoService
         } elseif ($proveedor === 'bold') {
             $referencia = $payload['reference'] ?? $payload['order_id'] ?? null;
             $transaccionId = $payload['transaction_id'] ?? $payload['id'] ?? null;
-            $statusRaw = strtoupper($payload['status'] ?? '');
+            $statusRaw = strtoupper((string) ($payload['status'] ?? ''));
             $estado = match ($statusRaw) {
                 'APPROVED', 'SUCCESS' => 'aprobado',
                 'REJECTED', 'FAILED' => 'rechazada',
@@ -221,25 +240,47 @@ class PasarelaPagoService
             return null;
         }
 
-        $pago = PagoPasarela::where('referencia', $referencia)->first();
-        if (! $pago) {
-            return null;
-        }
+        $debeCobrar = false;
 
-        $pago->update([
-            'transaccion_id' => $transaccionId,
-            'estado' => $estado,
-            'datos_transaccion' => array_merge($pago->datos_transaccion ?? [], $payload),
-            'pagado_en' => $estado === 'aprobado' ? now() : null,
-        ]);
+        $pago = DB::transaction(function () use ($referencia, $transaccionId, $estado, $monto, $payload, &$debeCobrar) {
+            $pago = PagoPasarela::where('referencia', $referencia)->lockForUpdate()->first();
+            if (! $pago) {
+                return null;
+            }
+
+            // Idempotencia: si ya fue aprobado anteriormente, no reprocesar
+            if ($pago->estado === 'aprobado') {
+                return $pago;
+            }
+
+            // Validar integridad del monto cuando se reporta aprobación
+            if ($estado === 'aprobado' && $monto > 0 && abs($monto - (float) $pago->monto) >= 0.01) {
+                Log::warning("Webhook pasarela rechazado por discrepancia de monto en referencia {$referencia}: recibido {$monto}, esperado {$pago->monto}.");
+
+                return $pago;
+            }
+
+            $pago->update([
+                'transaccion_id' => $transaccionId,
+                'estado' => $estado,
+                'datos_transaccion' => array_merge($pago->datos_transaccion ?? [], $payload),
+                'pagado_en' => $estado === 'aprobado' ? now() : null,
+            ]);
+
+            if ($estado === 'aprobado' && $pago->pedido && $pago->pedido->estado !== 'pagado') {
+                $debeCobrar = true;
+            }
+
+            return $pago;
+        });
 
         // Si el pago fue aprobado y el pedido aún no está pagado, se procesa automáticamente
-        if ($estado === 'aprobado' && $pago->pedido && $pago->pedido->estado !== 'pagado') {
+        if ($pago && $debeCobrar && $pago->pedido) {
             try {
                 app(PedidoService::class)->cobrarPedido(
                     pedido: $pago->pedido,
                     metodoPago: "pasarela_{$proveedor}",
-                    montoPagado: $pago->monto
+                    montoPagado: (float) $pago->monto
                 );
             } catch (\Throwable $e) {
                 Log::error("Error cobrando pedido {$pago->pedido_id} post-webhook pasarela: {$e->getMessage()}");

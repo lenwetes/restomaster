@@ -195,10 +195,17 @@
             </a>
             <a 
                 href="{{ route('carta.publico') }}" 
-                class="flex flex-col items-center py-1 px-3 rounded-xl text-[10px] font-bold transition-colors {{ request()->routeIs('carta.publico') ? 'text-[#e0442e]' : 'text-[#c4a89e] hover:text-white' }}"
+                class="flex flex-col items-center py-1 px-2.5 rounded-xl text-[10px] font-bold transition-colors {{ request()->routeIs('carta.publico') ? 'text-[#e0442e]' : 'text-[#c4a89e] hover:text-white' }}"
             >
                 <span class="material-symbols-outlined text-[20px]">restaurant_menu</span>
                 <span>Carta</span>
+            </a>
+            <a 
+                href="{{ route('promociones.publico') }}" 
+                class="flex flex-col items-center py-1 px-2.5 rounded-xl text-[10px] font-bold transition-colors {{ request()->routeIs('promociones.publico') ? 'text-[#e8a020]' : 'text-[#c4a89e] hover:text-white' }}"
+            >
+                <span class="material-symbols-outlined text-[20px]">local_offer</span>
+                <span>Promos</span>
             </a>
             <a 
                 href="{{ route('reservas.publico') }}" 

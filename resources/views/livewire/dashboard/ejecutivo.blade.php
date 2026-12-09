@@ -34,13 +34,13 @@ new class extends Component
     }
 }; ?>
 
-<div wire:poll.60s class="space-y-6">
+<div wire:poll.60s.visible class="space-y-6">
     <!-- ENCABEZADO EJECUTIVO & SELECTOR DE PERÍODO -->
     <div class="w-full bg-surface-container-lowest rounded-3xl p-6 shadow-sm border border-surface-container-highest flex flex-col xl:flex-row items-start xl:items-center justify-between gap-5 transition-all">
         <div class="flex flex-col gap-1.5">
             <div class="flex items-center gap-2 flex-wrap">
                 <span class="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-xs font-bold tracking-wide">
-                    SEDE EL POBLADO · MEDELLÍN
+                    {{ strtoupper(auth()->user()?->sucursal?->nombre ?? 'SEDE PRINCIPAL') }}
                 </span>
                 <span class="inline-flex items-center gap-1.5 text-xs text-secondary font-bold">
                     <span class="h-2.5 w-2.5 rounded-full bg-secondary animate-pulse"></span>
@@ -131,12 +131,12 @@ new class extends Component
                     {{ $kpis['transacciones'] }} transacciones
                 </span>
                 @if ($kpis['variacion_ventas_pct'] >= 0)
-                    <span class="inline-flex items-center gap-0.5 text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <span class="inline-flex items-center gap-0.5 text-xs font-bold text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-full border border-emerald-500/30">
                         <span class="material-symbols-outlined text-[14px]">trending_up</span>
                         +{{ $kpis['variacion_ventas_pct'] }}%
                     </span>
                 @else
-                    <span class="inline-flex items-center gap-0.5 text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
+                    <span class="inline-flex items-center gap-0.5 text-xs font-bold text-rose-400 bg-rose-500/15 px-2 py-0.5 rounded-full border border-rose-500/30">
                         <span class="material-symbols-outlined text-[14px]">trending_down</span>
                         {{ $kpis['variacion_ventas_pct'] }}%
                     </span>
@@ -153,14 +153,14 @@ new class extends Component
                         ${{ number_format($kpis['ticket_promedio'], 0, ',', '.') }}
                     </div>
                 </div>
-                <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 shrink-0">
+                <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 shrink-0">
                     <span class="material-symbols-outlined text-[24px]">receipt_long</span>
                 </span>
             </div>
 
             <div class="mt-4 pt-3 border-t border-surface-container flex items-center justify-between text-xs">
                 <span class="text-on-surface-variant font-medium">Gasto medio / comensal</span>
-                <span class="font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 text-[11px]">
+                <span class="font-bold text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30 text-[11px]">
                     Optimizado
                 </span>
             </div>
@@ -171,7 +171,7 @@ new class extends Component
             <div class="flex items-start justify-between">
                 <div>
                     <span class="text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant">Food Cost Estimado</span>
-                    <div class="text-2xl sm:text-3xl font-black {{ $kpis['food_cost_pct'] > 35 ? 'text-rose-600' : 'text-emerald-700' }} mt-1.5 tracking-tight font-mono">
+                    <div class="text-2xl sm:text-3xl font-black {{ $kpis['food_cost_pct'] > 35 ? 'text-rose-400' : 'text-emerald-400' }} mt-1.5 tracking-tight font-mono">
                         {{ $kpis['food_cost_pct'] }}%
                     </div>
                 </div>
@@ -182,7 +182,7 @@ new class extends Component
 
             <div class="mt-4 pt-3 border-t border-surface-container flex items-center justify-between text-xs">
                 <span class="text-on-surface-variant font-medium">Costo insumos: ${{ number_format($kpis['costo_vendido'], 0, ',', '.') }}</span>
-                <span class="font-bold {{ $kpis['food_cost_pct'] <= 35 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-rose-700 bg-rose-50 border-rose-200' }} px-2 py-0.5 rounded-full border text-[11px]">
+                <span class="font-bold {{ $kpis['food_cost_pct'] <= 35 ? 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30' : 'text-rose-400 bg-rose-500/15 border-rose-500/30' }} px-2 py-0.5 rounded-full border text-[11px]">
                     {{ $kpis['food_cost_pct'] <= 35 ? 'Saludable (<35%)' : 'Alerta Costo' }}
                 </span>
             </div>
@@ -197,7 +197,7 @@ new class extends Component
                         ${{ number_format($kpis['margen_bruto'], 0, ',', '.') }}
                     </div>
                 </div>
-                <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 shrink-0">
+                <span class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 shrink-0">
                     <span class="material-symbols-outlined text-[24px]">query_stats</span>
                 </span>
             </div>

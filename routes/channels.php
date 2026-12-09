@@ -12,6 +12,10 @@ Broadcast::channel('cocina.{sucursalId}', function (User $user, int|string $sucu
         return true;
     }
 
+    if (! in_array($user->role?->slug, ['gerente', 'cocina', 'barra', 'cajero'], true)) {
+        return false;
+    }
+
     return (int) $user->sucursal_id === (int) $sucursalId;
 });
 
@@ -26,6 +30,10 @@ Broadcast::channel('sucursal.{sucursalId}', function (User $user, int|string $su
 Broadcast::channel('caja.{sucursalId}', function (User $user, int|string $sucursalId): bool {
     if ($user->isAdmin()) {
         return true;
+    }
+
+    if (! in_array($user->role?->slug, ['gerente', 'cajero'], true)) {
+        return false;
     }
 
     return (int) $user->sucursal_id === (int) $sucursalId;

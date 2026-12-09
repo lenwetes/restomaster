@@ -73,12 +73,19 @@ new class () extends Component {
                 <span class="material-symbols-outlined text-[24px]">menu</span>
             </button>
 
-            <!-- Branch Selector Pill -->
-            <div class="flex items-center gap-1 sm:gap-1.5 bg-surface-container px-2.5 sm:px-3 py-1.5 rounded-full cursor-pointer hover:bg-surface-container-high transition-colors shrink-0">
+            <!-- Branch Pill (Dynamic Real State) -->
+            @php
+                $navSucursal = Auth::user()?->sucursal;
+                $navTurnoAbierto = \App\Models\TurnoCaja::where('estado', 'abierto')
+                    ->when($navSucursal?->id, fn ($q) => $q->whereHas('caja', fn ($cq) => $cq->where('sucursal_id', $navSucursal->id)))
+                    ->exists();
+            @endphp
+            <div class="flex items-center gap-1 sm:gap-1.5 bg-surface-container px-2.5 sm:px-3 py-1.5 rounded-full shrink-0 border border-outline-variant/20">
                 <span class="material-symbols-outlined text-primary text-[18px]">store</span>
-                <span class="font-bold text-xs sm:text-sm text-on-surface truncate max-w-[85px] sm:max-w-none">El Poblado</span>
-                <span class="font-bold text-xs text-on-surface hidden sm:inline">MDE-01</span>
-                <span class="material-symbols-outlined text-on-surface-variant text-[16px]">expand_more</span>
+                <span class="font-bold text-xs sm:text-sm text-on-surface truncate max-w-[110px] sm:max-w-none">{{ $navSucursal?->nombre ?? 'Sede Principal' }}</span>
+                @if($navSucursal?->codigo)
+                    <span class="font-mono font-bold text-[11px] text-on-surface-variant hidden sm:inline">{{ $navSucursal->codigo }}</span>
+                @endif
             </div>
 
             @if(Auth::user()?->role?->slug === 'mesero')
@@ -98,16 +105,16 @@ new class () extends Component {
                     <span class="w-2 h-2 rounded-full bg-secondary animate-pulse ml-0.5" title="En preparación"></span>
                 </div>
             @else
-                <!-- Shift / Cash Status Pill -->
-                <div class="hidden sm:inline-flex items-center gap-1.5 bg-secondary-container/40 px-3 py-1 rounded-full border border-secondary/20 shrink-0">
-                    <span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
-                    <span class="text-xs font-bold text-on-secondary-container">Caja #01: Abierta</span>
-                </div>
+                <!-- Shift / Cash Status Pill (Real DB State) -->
+                <a href="{{ route('caja') }}" wire:navigate class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full border shrink-0 transition-colors {{ $navTurnoAbierto ? 'bg-secondary-container/40 border-secondary/25 text-on-secondary-container' : 'bg-amber-500/15 border-amber-500/30 text-amber-400' }}">
+                    <span class="w-2 h-2 rounded-full {{ $navTurnoAbierto ? 'bg-secondary animate-pulse' : 'bg-amber-400' }}"></span>
+                    <span class="text-xs font-bold">{{ $navTurnoAbierto ? 'Caja Abierta' : 'Caja Cerrada' }}</span>
+                </a>
 
-                <!-- DIAN Sync Badge -->
-                <div class="hidden md:inline-flex items-center gap-1 bg-surface-container px-2.5 py-1 rounded-full shrink-0">
+                <!-- DIAN Mode Badge -->
+                <div class="hidden md:inline-flex items-center gap-1 bg-surface-container px-2.5 py-1 rounded-full shrink-0 border border-outline-variant/20">
                     <span class="material-symbols-outlined text-secondary text-[16px]">verified</span>
-                    <span class="text-xs font-semibold text-on-surface-variant">Sincronizado DIAN</span>
+                    <span class="text-xs font-semibold text-on-surface-variant">DIAN POS · {{ config('services.dian.ambiente') === '1' ? 'Producción' : 'Habilitación' }}</span>
                 </div>
             @endif
         </div>
@@ -847,10 +854,10 @@ new class () extends Component {
         <!-- Sidebar Footer -->
         <div class="sidebar-footer-container p-3 bg-surface-container-low m-2 rounded-xl border border-surface-container-highest transition-all duration-300">
             <div class="flex items-center gap-2">
-                <div class="w-2.5 h-2.5 rounded-full bg-secondary animate-pulse shrink-0" title="Servidor Central MDE • En Línea"></div>
+                <div class="w-2.5 h-2.5 rounded-full bg-secondary animate-pulse shrink-0" title="RestoMaster OS • En Línea"></div>
                 <div class="flex flex-col sidebar-footer-text min-w-0">
-                    <span class="text-xs text-on-surface font-bold truncate">Servidor Central MDE</span>
-                    <span class="text-[10px] text-on-surface-variant truncate">Ping 14ms • En Línea</span>
+                    <span class="text-xs text-on-surface font-bold truncate">RestoMaster OS</span>
+                    <span class="text-[10px] text-on-surface-variant truncate">Estado: En Línea</span>
                 </div>
             </div>
         </div>

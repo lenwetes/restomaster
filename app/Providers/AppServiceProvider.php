@@ -29,6 +29,7 @@ use App\Policies\ReservaPolicy;
 use App\Policies\TurnoCajaPolicy;
 use App\Services\PermisoService;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -52,6 +53,15 @@ class AppServiceProvider extends ServiceProvider
     {
         Carbon::setLocale(config('app.locale', 'es'));
         Model::preventLazyLoading(! app()->isProduction() && ! app()->runningUnitTests());
+
+        $trustedProxies = config('app.trusted_proxies');
+        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
+            TrustProxies::at(
+                trim($trustedProxies) === '*'
+                    ? '*'
+                    : array_map('trim', explode(',', $trustedProxies))
+            );
+        }
 
         Volt::mount([
             resource_path('views/livewire'),

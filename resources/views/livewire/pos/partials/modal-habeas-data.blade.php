@@ -1,6 +1,6 @@
 <!-- Modal Ley 1581 Habeas Data y Consentimiento -->
 @if($mostrarModalHabeasData)
-    <div x-data @keydown.escape.window="$wire.set('mostrarModalHabeasData', false)" class="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/40 backdrop-blur-sm p-4 animate-fade-in">
+    <div x-data @keydown.escape.window="$wire.set('mostrarModalHabeasData', false)" class="fixed inset-0 z-50 flex items-center justify-center bg-scrim/80 backdrop-blur-sm p-4 animate-fade-in">
         <div role="dialog" aria-modal="true" aria-labelledby="modal-habeas-title" class="w-full max-w-lg rounded-3xl bg-surface-container-lowest p-6 shadow-2xl border border-surface-container-highest max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-container-high pb-3">
                 <div class="flex items-center gap-2">

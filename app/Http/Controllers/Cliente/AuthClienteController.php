@@ -8,6 +8,7 @@ use App\Models\Cliente;
 use App\Models\ClienteSocialAccount;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -28,9 +29,7 @@ class AuthClienteController extends Controller
         $token = $request->cookie('cliente_session_token');
         if ($token) {
             $hashedToken = hash('sha256', $token);
-            $cliente = Cliente::where(function ($q) use ($token, $hashedToken) {
-                $q->where('auth_token', $hashedToken)->orWhere('auth_token', $token);
-            })
+            $cliente = Cliente::where('auth_token', $hashedToken)
                 ->where(fn ($q) => $q->whereNull('auth_token_expires_at')->orWhere('auth_token_expires_at', '>', now()))
                 ->first();
 
@@ -58,7 +57,7 @@ class AuthClienteController extends Controller
         try {
             /** @var AbstractProvider $driver */
             $driver = Socialite::driver('google');
-            $googleUser = $driver->stateless()->user();
+            $googleUser = $driver->user();
         } catch (\Throwable $e) {
             Log::warning('Error en Google OAuth: '.$e->getMessage());
 
@@ -144,10 +143,13 @@ class AuthClienteController extends Controller
 
         $email = strtolower(trim($request->input('email')));
 
+        $nonce = Str::random(32);
+        Cache::put("magic_link_nonce:{$nonce}", $email, now()->addMinutes(20));
+
         $magicUrl = URL::temporarySignedRoute(
             'cliente.magic_verify',
             now()->addMinutes(20),
-            ['email' => $email]
+            ['email' => $email, 'nonce' => $nonce]
         );
 
         Log::info("Magic Link generado para {$email}");
@@ -177,11 +179,27 @@ class AuthClienteController extends Controller
                 ->with('error', 'El enlace de acceso ha expirado o es inválido. Solicita uno nuevo.');
         }
 
-        $email = strtolower(trim($request->query('email', '')));
+        $email = strtolower(trim((string) $request->query('email', '')));
 
         if (empty($email)) {
             return redirect()->route('cliente.login')
                 ->with('error', 'Enlace de acceso incompleto.');
+        }
+
+        // Protección de un solo uso (anti-replay)
+        $nonce = $request->query('nonce');
+        if (is_string($nonce) && $nonce !== '') {
+            $cachedEmail = Cache::pull("magic_link_nonce:{$nonce}");
+            if ($cachedEmail !== $email) {
+                return redirect()->route('cliente.login')
+                    ->with('error', 'Este enlace de acceso ya fue utilizado o expiró. Solicita uno nuevo.');
+            }
+        } else {
+            $usedKey = 'magic_link_used:'.hash('sha256', $request->fullUrl());
+            if (! Cache::add($usedKey, true, now()->addMinutes(20))) {
+                return redirect()->route('cliente.login')
+                    ->with('error', 'Este enlace de acceso ya fue utilizado. Solicita uno nuevo.');
+            }
         }
 
         $cliente = Cliente::where('email', $email)->first();
@@ -217,7 +235,6 @@ class AuthClienteController extends Controller
         if ($token) {
             $hashedToken = hash('sha256', $token);
             Cliente::where('auth_token', $hashedToken)
-                ->orWhere('auth_token', $token)
                 ->update([
                     'auth_token' => null,
                     'auth_token_expires_at' => null,

@@ -39,7 +39,7 @@ new class () extends Component {
 
         return [
             'pendientes' => CuentaPorPagar::with('usuario')
-                ->where('estado', 'pendiente')
+                ->whereIn('estado', ['pendiente', 'parcial'])
                 ->orderByDesc('fecha_emision')
                 ->get(),
             'pagadas' => CuentaPorPagar::with('usuario')
@@ -48,7 +48,7 @@ new class () extends Component {
                 ->take(20)
                 ->get(),
             'saldos' => $service->saldosPorProveedor(),
-            'total_pendiente' => (float) CuentaPorPagar::where('estado', 'pendiente')->sum('saldo_pendiente'),
+            'total_pendiente' => (float) CuentaPorPagar::whereIn('estado', ['pendiente', 'parcial'])->sum('saldo_pendiente'),
         ];
     }
 

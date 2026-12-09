@@ -4,11 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Mesa;
 use App\Models\Pedido;
-use App\Models\User;
 use App\Services\PedidoService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -23,20 +22,30 @@ class PosOfflineSyncController extends Controller
      */
     public function sincronizar(Request $request): JsonResponse
     {
-        $comandas = $request->input('comandas', []);
-        if (empty($comandas) || ! is_array($comandas)) {
-            return response()->json(['error' => 'No se recibieron comandas para sincronizar.'], 400);
+        $usuario = $request->user();
+        if (! $usuario) {
+            return response()->json(['error' => 'No autenticado.'], 401);
         }
 
-        $usuario = Auth::user() ?? User::where('activo', true)->first();
+        $validated = $request->validate([
+            'comandas' => ['required', 'array', 'min:1', 'max:50'],
+            'comandas.*.uuid' => ['required', 'string', 'max:100'],
+            'comandas.*.mesa_id' => ['nullable', 'integer'],
+            'comandas.*.sucursal_id' => ['nullable', 'integer'],
+            'comandas.*.cliente_id' => ['nullable', 'integer'],
+            'comandas.*.nombre_cliente' => ['nullable', 'string', 'max:150'],
+            'comandas.*.items' => ['required', 'array', 'min:1'],
+            'comandas.*.items.*.producto_id' => ['required', 'integer'],
+            'comandas.*.items.*.cantidad' => ['required', 'integer', 'min:1', 'max:100'],
+            'comandas.*.items.*.notas' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $comandas = $validated['comandas'];
         $sincronizados = [];
         $fallidos = [];
 
         foreach ($comandas as $c) {
-            $uuid = $c['uuid'] ?? null;
-            if (! $uuid) {
-                continue;
-            }
+            $uuid = (string) $c['uuid'];
 
             // 1. Idempotencia: Si ya fue sincronizada previamente
             $existente = Pedido::where('idempotencia_uuid', $uuid)->first();
@@ -55,40 +64,40 @@ class PosOfflineSyncController extends Controller
                 $pedido = DB::transaction(function () use ($c, $uuid, $usuario) {
                     $mesaId = $c['mesa_id'] ?? null;
                     $mesa = $mesaId ? Mesa::find($mesaId) : null;
-                    $sucursalId = $c['sucursal_id'] ?? $mesa?->sucursal_id ?? $usuario?->sucursal_id ?? 1;
+                    $sucursalId = $usuario->isAdmin()
+                        ? (int) ($c['sucursal_id'] ?? $mesa?->sucursal_id ?? $usuario->sucursal_id ?? 1)
+                        : (int) ($usuario->sucursal_id ?? 1);
+
+                    if ($mesa && ! $usuario->isAdmin() && $mesa->sucursal_id && (int) $mesa->sucursal_id !== $sucursalId) {
+                        throw new AuthorizationException('La mesa no pertenece a tu sucursal.');
+                    }
 
                     $items = array_map(fn ($it) => [
-                        'producto_id' => $it['producto_id'],
-                        'nombre_producto' => $it['nombre'] ?? $it['nombre_producto'] ?? 'Plato',
+                        'producto_id' => (int) $it['producto_id'],
                         'cantidad' => (int) ($it['cantidad'] ?? 1),
-                        'precio_unitario' => (float) ($it['precio'] ?? $it['precio_unitario'] ?? 0),
-                        'subtotal' => (float) (($it['cantidad'] ?? 1) * ($it['precio'] ?? 0)),
                         'notas' => $it['notas'] ?? null,
-                        'area_cocina' => $it['area_cocina'] ?? 'cocina',
-                        'estado_cocina' => 'pendiente',
-                    ], $c['items'] ?? []);
+                    ], $c['items']);
 
                     $pedidoData = [
                         'tipo' => 'mesa',
-                        'estado' => 'en_cocina',
+                        'estado' => 'abierto',
                         'sucursal_id' => $sucursalId,
-                        'mesa_id' => $mesaId,
+                        'mesa_id' => $mesa?->id,
                         'cliente_id' => $c['cliente_id'] ?? null,
                         'nombre_cliente' => $c['nombre_cliente'] ?? null,
-                        'mesero_id' => $usuario?->id,
-                        'subtotal' => (float) ($c['subtotal'] ?? 0),
-                        'total' => (float) ($c['total'] ?? 0),
+                        'mesero_id' => $usuario->id,
                         'idempotencia_uuid' => $uuid,
                         'canal_origen' => 'pos_offline',
                     ];
 
                     $nuevoPedido = $this->pedidoService->crearPedido($pedidoData, $items, $usuario);
+                    $nuevoPedido = $this->pedidoService->enviarACocina($nuevoPedido);
 
                     // Actualizar estado de mesa a ocupada
                     if ($mesa) {
                         $mesa->update([
                             'estado' => 'ocupada',
-                            'mesero_id' => $usuario?->id,
+                            'mesero_id' => $usuario->id,
                         ]);
                     }
 
@@ -105,7 +114,7 @@ class PosOfflineSyncController extends Controller
                 Log::error("Fallo al sincronizar comanda offline {$uuid}: {$e->getMessage()}");
                 $fallidos[] = [
                     'uuid' => $uuid,
-                    'error' => $e->getMessage(),
+                    'error' => 'No fue posible sincronizar esta comanda.',
                 ];
             }
         }

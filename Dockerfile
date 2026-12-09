@@ -33,15 +33,13 @@ RUN composer install \
 # =========================================================================
 # STAGE 3: Production Runtime (PHP 8.3 FPM + Nginx + Supervisord)
 # =========================================================================
-FROM php:8.3-fpm-alpine
+FROM php:8.3.37-fpm-alpine
 
 LABEL maintainer="RestoMaster <soporte@restomaster.com>"
 LABEL description="RestoMaster Enterprise POS & Gastro OS Container for Coolify"
 
-# Configure Alpine repositories to use HTTP (prevents TLS handshake timeouts in BuildKit)
-# and install base system dependencies including ca-certificates & runtime libraries
-RUN sed -i 's/https/http/g' /etc/apk/repositories && \
-    apk add --no-cache \
+# Install base system dependencies including ca-certificates & runtime libraries over HTTPS
+RUN apk add --no-cache \
         ca-certificates \
         nginx \
         supervisor \

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Process;
 use Throwable;
 
 /**
@@ -86,21 +87,32 @@ class Impresora extends Model
                 ];
             }
 
+            if (! preg_match('/^[a-zA-Z0-9 _\-\.()\/\\\\]+$/', $driver)) {
+                return [
+                    'ok' => false,
+                    'mensaje' => 'El nombre del controlador contiene caracteres no permitidos.',
+                    'latencia_ms' => null,
+                ];
+            }
+
             $inicio = microtime(true);
 
             try {
                 if (PHP_OS_FAMILY === 'Windows') {
-                    // Escapar apóstrofes para PowerShell
-                    $safeDriver = str_replace("'", "''", $driver);
-                    $comando = "powershell.exe -NoProfile -NonInteractive -Command \"Get-Printer -Name '{$safeDriver}' -ErrorAction Stop | Select-Object -ExpandProperty PrinterStatus\"";
-                    $output = [];
-                    $exitCode = 0;
-                    exec($comando, $output, $exitCode);
+                    $result = Process::env(['PRINTER_NAME' => $driver])
+                        ->timeout(5)
+                        ->run([
+                            'powershell.exe',
+                            '-NoProfile',
+                            '-NonInteractive',
+                            '-Command',
+                            'Get-Printer -Name $env:PRINTER_NAME -ErrorAction Stop | Select-Object -ExpandProperty PrinterStatus',
+                        ]);
 
                     $fin = microtime(true);
                     $latencia = round(($fin - $inicio) * 1000, 2);
 
-                    if ($exitCode === 0) {
+                    if ($result->successful()) {
                         return [
                             'ok' => true,
                             'mensaje' => "Controlador '{$driver}' detectado en Windows Spooler ({$latencia} ms).",
@@ -115,9 +127,9 @@ class Impresora extends Model
                     ];
                 } else {
                     // En Linux/Unix verificar con lpstat
-                    $output = [];
-                    $exitCode = 0;
-                    exec('lpstat -p '.escapeshellarg($driver).' 2>&1', $output, $exitCode);
+                    $result = Process::timeout(5)->run(['lpstat', '-p', $driver]);
+                    $exitCode = $result->exitCode() ?? 1;
+                    $output = array_filter(explode("\n", trim($result->output().' '.$result->errorOutput())));
                     $latencia = round((microtime(true) - $inicio) * 1000, 2);
 
                     if ($exitCode === 0) {

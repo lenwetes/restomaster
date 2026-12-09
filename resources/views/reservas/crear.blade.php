@@ -66,33 +66,42 @@
                         </div>
 
                         <form method="GET" action="{{ route('reservas.publico') }}" id="filtroReservaForm" class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
-                            <div class="sm:col-span-6">
-                                <label class="block text-xs font-bold text-[#c4a89e] uppercase tracking-wider mb-2 font-mono">
+                            <div class="sm:col-span-5">
+                                <label for="reserva-fecha" class="block text-xs font-bold text-[#c4a89e] uppercase tracking-wider mb-2 font-mono">
                                     Fecha de la Reserva
                                 </label>
                                 <input 
+                                    id="reserva-fecha"
                                     type="date" 
                                     name="fecha" 
                                     value="{{ $fecha }}" 
                                     min="{{ now()->toDateString() }}" 
-                                    class="w-full px-4 py-3 rounded-2xl border border-[#432f26] bg-[#261a15] text-sm font-bold text-white focus:border-[#e8a020] focus:ring-0 outline-none transition-all font-mono"
-                                    onchange="document.getElementById('filtroReservaForm').submit();"
+                                    class="w-full px-4 py-3 rounded-2xl border border-[#432f26] bg-[#261a15] text-sm font-bold text-white focus:border-[#e8a020] focus:ring-0 transition-all font-mono"
                                 />
                             </div>
 
-                            <div class="sm:col-span-6">
-                                <label class="block text-xs font-bold text-[#c4a89e] uppercase tracking-wider mb-2 font-mono">
+                            <div class="sm:col-span-4">
+                                <label for="reserva-personas" class="block text-xs font-bold text-[#c4a89e] uppercase tracking-wider mb-2 font-mono">
                                     Número de Personas
                                 </label>
                                 <input 
+                                    id="reserva-personas"
                                     type="number" 
                                     name="personas" 
                                     value="{{ $personas }}" 
                                     min="1" 
                                     max="20"
-                                    class="w-full px-4 py-3 rounded-2xl border border-[#432f26] bg-[#261a15] text-sm font-bold text-white focus:border-[#e8a020] focus:ring-0 outline-none transition-all font-mono"
-                                    onchange="document.getElementById('filtroReservaForm').submit();"
+                                    class="w-full px-4 py-3 rounded-2xl border border-[#432f26] bg-[#261a15] text-sm font-bold text-white focus:border-[#e8a020] focus:ring-0 transition-all font-mono"
                                 />
+                            </div>
+
+                            <div class="sm:col-span-3">
+                                <button
+                                    type="submit"
+                                    class="w-full min-h-[46px] px-4 py-3 rounded-2xl bg-[#e8a020] hover:bg-[#d4911a] text-[#140e0b] text-xs font-black uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
+                                >
+                                    Consultar
+                                </button>
                             </div>
                         </form>
                     </div>

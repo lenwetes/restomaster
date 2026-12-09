@@ -1,4 +1,4 @@
-const CACHE_NAME = 'restomaster-cache-v2';
+const CACHE_NAME = 'restomaster-cache-v3';
 const STATIC_ASSETS = [
     '/favicon.svg',
     '/favicon.ico',
@@ -32,8 +32,9 @@ self.addEventListener('fetch', (event) => {
 
     const url = new URL(event.request.url);
 
-    // Cache build assets (CSS, JS, fonts, images)
-    if (url.pathname.startsWith('/build/') || url.pathname.startsWith('/images/')) {
+    // Cache build assets (CSS, JS, fonts, images) and Google Fonts / Material Symbols for true offline POS
+    const isFontAsset = url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com';
+    if (url.pathname.startsWith('/build/') || url.pathname.startsWith('/images/') || isFontAsset) {
         event.respondWith(
             caches.match(event.request).then((cachedResponse) => {
                 if (cachedResponse) {

@@ -16,18 +16,14 @@ class AuthCliente
     {
         $token = $request->cookie('cliente_session_token')
             ?? $request->bearerToken()
-            ?? $request->header('X-Cliente-Token')
-            ?? $request->query('auth_token');
+            ?? $request->header('X-Cliente-Token');
 
         if (! $token) {
             return $this->noAutorizado($request);
         }
 
         $hashedToken = hash('sha256', $token);
-        $cliente = Cliente::where(function ($q) use ($token, $hashedToken) {
-            $q->where('auth_token', $hashedToken)
-                ->orWhere('auth_token', $token);
-        })
+        $cliente = Cliente::where('auth_token', $hashedToken)
             ->where(function ($q) {
                 $q->whereNull('auth_token_expires_at')
                     ->orWhere('auth_token_expires_at', '>', now());

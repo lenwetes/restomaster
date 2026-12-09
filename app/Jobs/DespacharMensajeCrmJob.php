@@ -8,11 +8,12 @@ use App\Models\EncuestaEnvio;
 use App\Services\CrmEmailService;
 use App\Services\CrmWhatsAppService;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 
 class DespacharMensajeCrmJob implements ShouldQueue
 {
-    use \Illuminate\Foundation\Queue\Queueable;
+    use Queueable;
 
     public function __construct(
         public string $canal,

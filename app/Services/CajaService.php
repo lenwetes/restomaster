@@ -225,6 +225,10 @@ class CajaService
             throw new AuthorizationException('El usuario no tiene permisos para abrir turnos de caja.');
         }
 
+        if ($fondoInicial < 0) {
+            throw new InvalidArgumentException('El fondo inicial no puede ser negativo.');
+        }
+
         $this->asegurarIndiceParcialTurnos();
 
         $intentos = 0;
@@ -449,7 +453,13 @@ class CajaService
      */
     public function cerrarTurno(TurnoCaja $turno, float $montoRealEfectivo, User $cerradoPor, ?string $notasCierre = null): TurnoCaja
     {
+        if ($montoRealEfectivo < 0) {
+            throw new InvalidArgumentException('El monto real de efectivo en arqueo no puede ser negativo.');
+        }
+
         return DB::transaction(function () use ($turno, $montoRealEfectivo, $cerradoPor, $notasCierre) {
+            $turno = TurnoCaja::whereKey($turno->id)->lockForUpdate()->firstOrFail();
+
             if ($turno->estado !== 'abierto') {
                 throw new InvalidArgumentException('El turno ya está cerrado o cancelado.');
             }

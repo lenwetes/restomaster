@@ -2,15 +2,19 @@
 
 namespace App\Services;
 
+use App\Jobs\EnviarEncuestaClienteJob;
 use App\Models\Cliente;
+use App\Models\CrmAutomatizacion;
 use App\Models\DireccionCliente;
 use App\Models\Pedido;
 use App\Models\Sucursal;
 use App\Models\TurnoCaja;
 use App\Models\User;
+use App\Services\Dian\DianPosElectronicoService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -164,6 +168,36 @@ class DeliveryService
 
                 // Descontar inventario si no se había descontado en KDS
                 app(InventarioService::class)->descontarPorPedido($pedido);
+
+                // Emitir factura electrónica DIAN POS y ticket térmico
+                try {
+                    app(DianPosElectronicoService::class)->emitirPosElectronico($pedido);
+                } catch (\Throwable $e) {
+                    Log::warning("Emisión DIAN POS pospuesta en delivery #{$pedido->id}: {$e->getMessage()}");
+                }
+
+                try {
+                    app(ImpresionService::class)->despacharTicketVenta($pedido);
+                } catch (\Throwable $e) {
+                    Log::warning("Impresión ticket delivery #{$pedido->id} falló: {$e->getMessage()}");
+                }
+
+                // Programar encuesta / CRM si hay cliente asociado
+                if ($pedido->cliente_id) {
+                    $crmActivo = CrmAutomatizacion::where('evento_disparador', 'post_cobro')
+                        ->where('activo', true)
+                        ->exists();
+
+                    if ($crmActivo) {
+                        try {
+                            app(CrmAutomatizacionService::class)->procesarCobroPedido($pedido);
+                        } catch (\Throwable $e) {
+                            Log::warning("CRM Error post-cobro delivery #{$pedido->id}: {$e->getMessage()}");
+                        }
+                    } else {
+                        EnviarEncuestaClienteJob::dispatch($pedido->id);
+                    }
+                }
             }
 
             return $pedido->fresh(['repartidor', 'cliente']);

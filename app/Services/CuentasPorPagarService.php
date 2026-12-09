@@ -93,10 +93,12 @@ class CuentasPorPagarService
     /**
      * Agrupa cuentas pendientes por proveedor (suma de saldos).
      */
-    public function saldosPorProveedor(string $estado = 'pendiente'): Collection
+    public function saldosPorProveedor(string|array $estado = ['pendiente', 'parcial']): Collection
     {
+        $estados = is_array($estado) ? $estado : [$estado];
+
         return CuentaPorPagar::query()
-            ->where('estado', $estado)
+            ->whereIn('estado', $estados)
             ->selectRaw('proveedor_nombre, proveedor_nit, COUNT(*) AS cuentas, SUM(monto_total) AS monto_total, SUM(saldo_pendiente) AS saldo_pendiente')
             ->groupBy('proveedor_nombre', 'proveedor_nit')
             ->orderBy('proveedor_nombre')

@@ -74,8 +74,16 @@ new #[Layout('layouts.app')] class extends Component {
         $this->modalFormularioAbierto = true;
     }
 
+    protected function autorizarGestionPromociones(): void
+    {
+        $user = auth()->user();
+        abort_unless($user && in_array($user->role?->slug, ['admin', 'gerente'], true), 403, 'Solo administradores o gerentes pueden gestionar promociones.');
+    }
+
     public function abrirModalEditar(int $id): void
     {
+        $this->autorizarGestionPromociones();
+
         $promo = Promocion::findOrFail($id);
         $this->promocionEditandoId = $promo->id;
         $this->titulo = $promo->titulo;
@@ -102,6 +110,8 @@ new #[Layout('layouts.app')] class extends Component {
 
     public function guardarPromocion(): void
     {
+        $this->autorizarGestionPromociones();
+
         $this->validate([
             'titulo' => 'required|string|max:200',
             'slug' => 'required|string|max:220|unique:promociones,slug,' . ($this->promocionEditandoId ?? 'NULL') . ',id',
@@ -146,6 +156,8 @@ new #[Layout('layouts.app')] class extends Component {
 
     public function toggleActivo(int $id): void
     {
+        $this->autorizarGestionPromociones();
+
         $promo = Promocion::findOrFail($id);
         $promo->activo = ! $promo->activo;
         $promo->save();
@@ -156,6 +168,8 @@ new #[Layout('layouts.app')] class extends Component {
 
     public function togglePortada(int $id): void
     {
+        $this->autorizarGestionPromociones();
+
         $promo = Promocion::findOrFail($id);
         $promo->mostrar_en_portada = ! $promo->mostrar_en_portada;
         $promo->save();
@@ -166,6 +180,8 @@ new #[Layout('layouts.app')] class extends Component {
 
     public function eliminarPromocion(int $id): void
     {
+        $this->autorizarGestionPromociones();
+
         $promo = Promocion::findOrFail($id);
         $titulo = $promo->titulo;
         $promo->delete();

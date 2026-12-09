@@ -197,9 +197,20 @@ class ConfiguracionService
             throw new \DomainException('El archivo no es un respaldo válido generado por el sistema.');
         }
 
-        // Denylist de sentencias peligrosas fuera del formato de volcado (solo INSERT).
-        if ((bool) preg_match('/^\s*(DROP\s+DATABASE|CREATE\s+(USER|ROLE|EXTENSION)|ALTER\s+SYSTEM|COPY\s+.*FROM\s+PROGRAM|\\\\!)/mi', $contenido)) {
+        // Allowlist estricta: solo comentarios SQL (-- ...) o sentencias INSERT INTO a tablas permitidas
+        if ((bool) preg_match('/\b(DROP\s+(DATABASE|TABLE|SCHEMA)|CREATE\s+(USER|ROLE|EXTENSION|FUNCTION|TRIGGER)|ALTER\s+(SYSTEM|ROLE|USER)|COPY\s+.*(FROM|TO)\s+PROGRAM|DO\s+\$\$|GRANT\s+|REVOKE\s+)/i', $contenido)
+            || str_contains($contenido, '\\!')) {
             throw new \DomainException('El archivo contiene sentencias no permitidas en un respaldo.');
+        }
+
+        foreach (preg_split('/\r\n|\r|\n/', $contenido) ?: [] as $linea) {
+            $trim = trim($linea);
+            if ($trim === '' || str_starts_with($trim, '--')) {
+                continue;
+            }
+            if (! preg_match('/^INSERT\s+INTO\s+"?[a-zA-Z0-9_]+"?\s*\(/i', $trim)) {
+                throw new \DomainException('El respaldo contiene sentencias fuera del formato permitido (solo INSERT INTO).');
+            }
         }
     }
 

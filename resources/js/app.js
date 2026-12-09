@@ -43,11 +43,6 @@ window.sonarCampanaCocina = () => {
 // y flashes de sesión con la misma forma visual.
 //
 document.addEventListener('DOMContentLoaded', () => {
-    const contenedor = document.getElementById('app-toasts');
-    if (! contenedor) {
-        return;
-    }
-
     const colores = {
         success: 'bg-secondary-container text-on-secondary-container border-secondary/40',
         error: 'bg-error-container text-on-error-container border-error/40',
@@ -56,6 +51,10 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     window.mostrarNotificacion = ({ mensaje, tipo = 'info' }) => {
+        const contenedor = document.getElementById('app-toasts');
+        if (! contenedor || ! mensaje) {
+            return;
+        }
         const toast = document.createElement('div');
         toast.className = `max-w-xs rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xl animate-fade-in ${(colores[tipo] ?? colores.info)}`;
         toast.setAttribute('role', 'status');
@@ -65,7 +64,11 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const engancharLivewire = () => {
+        if (window.__restoNotificacionListenerBound) {
+            return;
+        }
         if (window.Livewire && typeof window.Livewire.on === 'function') {
+            window.__restoNotificacionListenerBound = true;
             window.Livewire.on('notificacion', (datos) => {
                 const evento = Array.isArray(datos) ? datos[0] : datos;
                 window.mostrarNotificacion(evento ?? {});
@@ -121,14 +124,18 @@ const enfocarMontoEntregado = () => {
 };
 
 const engancharEnfoqueMonto = () => {
+    if (window.__restoEnfoqueMontoBound) {
+        return;
+    }
     if (window.Livewire && typeof window.Livewire.on === 'function') {
+        window.__restoEnfoqueMontoBound = true;
         window.Livewire.on('enfocar-monto', enfocarMontoEntregado);
     } else {
         window.setTimeout(engancharEnfoqueMonto, 300);
     }
 };
 engancharEnfoqueMonto();
-document.addEventListener('livewire:navigated', engancharEnfoqueMonto);
+document.addEventListener('livewire:init', engancharEnfoqueMonto);
 
 //
 // Mejora táctil de inputs numéricos (RestoMaster):

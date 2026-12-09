@@ -889,7 +889,7 @@ new class extends Component
 }; ?>
 
 <div class="space-y-4"
-     wire:poll.5s>
+     wire:poll.12s.visible>
 
     <!-- Banner de Estado de Conexión Offline / PWA Store-and-Forward -->
     <div x-data="{ online: navigator.onLine }"

@@ -23,9 +23,9 @@ class CrmWebhookController extends Controller
         $challenge = $request->query('hub_challenge', $request->query('hub.challenge'));
 
         $config = CrmConfiguracion::activa();
-        $expectedToken = $config->whatsapp_webhook_secret ?: config('services.whatsapp.webhook_verify_token', 'restomaster_crm_webhook');
+        $expectedToken = (string) ($config->whatsapp_webhook_secret ?: config('services.whatsapp.webhook_verify_token', ''));
 
-        if ($mode === 'subscribe' && $token === $expectedToken) {
+        if ($mode === 'subscribe' && $expectedToken !== '' && is_string($token) && hash_equals($expectedToken, $token)) {
             Log::channel('single')->info('Meta WhatsApp Webhook verificado exitosamente.');
 
             return response($challenge, 200)->header('Content-Type', 'text/plain');
@@ -42,24 +42,28 @@ class CrmWebhookController extends Controller
     public function recibir(Request $request): JsonResponse
     {
         $config = CrmConfiguracion::activa();
-        $appSecret = $config->whatsapp_webhook_secret ?: config('services.whatsapp.app_secret', '');
+        $appSecret = (string) ($config->whatsapp_webhook_secret ?: config('services.whatsapp.app_secret', ''));
         $signature = $request->header('X-Hub-Signature-256');
 
-        if (! empty($appSecret)) {
-            if (! $signature) {
-                Log::channel('single')->warning('Meta WhatsApp Webhook sin encabezado X-Hub-Signature-256.');
+        if ($appSecret === '') {
+            Log::channel('single')->warning('Meta WhatsApp Webhook rechazado: secreto de firma no configurado.');
 
-                return response()->json(['error' => 'Missing signature'], 401);
-            }
+            return response()->json(['error' => 'Webhook secret not configured'], 403);
+        }
 
-            $rawContent = $request->getContent();
-            $expectedSignature = 'sha256='.hash_hmac('sha256', $rawContent, $appSecret);
+        if (! $signature) {
+            Log::channel('single')->warning('Meta WhatsApp Webhook sin encabezado X-Hub-Signature-256.');
 
-            if (! hash_equals($expectedSignature, $signature)) {
-                Log::channel('single')->warning('Meta WhatsApp Webhook firma inválida.');
+            return response()->json(['error' => 'Missing signature'], 401);
+        }
 
-                return response()->json(['error' => 'Invalid signature'], 403);
-            }
+        $rawContent = $request->getContent();
+        $expectedSignature = 'sha256='.hash_hmac('sha256', $rawContent, $appSecret);
+
+        if (! hash_equals($expectedSignature, $signature)) {
+            Log::channel('single')->warning('Meta WhatsApp Webhook firma inválida.');
+
+            return response()->json(['error' => 'Invalid signature'], 403);
         }
 
         $payload = $request->all();

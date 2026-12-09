@@ -910,15 +910,19 @@
                                 <div class="mt-2 flex items-center justify-between gap-2">
                                     <div class="flex items-center bg-[#120d0b] rounded-lg border border-[#32231c] p-0.5">
                                         <button 
+                                            type="button"
                                             wire:click="decrementarCantidad({{ $pId }})"
-                                            class="w-7 h-7 rounded-md bg-[#1c1411] text-white font-black hover:bg-[#e0442e] flex items-center justify-center text-sm active:scale-90 transition cursor-pointer"
+                                            class="w-10 h-10 rounded-md bg-[#1c1411] text-white font-black hover:bg-[#e0442e] flex items-center justify-center text-sm active:scale-90 transition cursor-pointer"
                                             title="Restar 1"
+                                            aria-label="Restar 1 unidad"
                                         >-</button>
                                         <span class="w-7 text-center font-mono font-bold text-xs text-white">{{ $item['cantidad'] }}</span>
                                         <button 
+                                            type="button"
                                             wire:click="incrementarCantidad({{ $pId }})"
-                                            class="w-7 h-7 rounded-md bg-[#1c1411] text-white font-black hover:bg-[#e0442e] flex items-center justify-center text-sm active:scale-90 transition cursor-pointer"
+                                            class="w-10 h-10 rounded-md bg-[#1c1411] text-white font-black hover:bg-[#e0442e] flex items-center justify-center text-sm active:scale-90 transition cursor-pointer"
                                             title="Sumar 1"
+                                            aria-label="Sumar 1 unidad"
                                         >+</button>
                                     </div>
 
@@ -932,9 +936,11 @@
                                     </div>
 
                                     <button 
+                                        type="button"
                                         wire:click="eliminarItem({{ $pId }})" 
-                                        class="w-7 h-7 rounded-lg text-[#a89086] hover:text-[#ef4444] hover:bg-[#ef4444]/10 flex items-center justify-center transition cursor-pointer"
+                                        class="w-10 h-10 rounded-lg text-[#a89086] hover:text-[#ef4444] hover:bg-[#ef4444]/10 flex items-center justify-center transition cursor-pointer"
                                         title="Eliminar ítem"
+                                        aria-label="Eliminar ítem de la comanda"
                                     >
                                         <span class="material-symbols-outlined text-[16px]">close</span>
                                     </button>
@@ -948,7 +954,7 @@
                                     </div>
                                     <h4 class="text-xs font-black text-amber-300 uppercase tracking-wide">Mesa Requerida</h4>
                                     <p class="text-[11px] text-[#a89086] mt-1 max-w-[210px] leading-relaxed">
-                                        Selecciona una mesa en la barra superior o presiona el botón para comenzar a comisionar platos.
+                                        Selecciona una mesa en la barra superior o presiona el botón para comenzar a comandar platos.
                                     </p>
                                     <button 
                                         type="button"
@@ -1039,6 +1045,7 @@
                             @else
                                 <button 
                                     wire:click="enviarACocina"
+                                    wire:loading.attr="disabled"
                                     type="button"
                                     @disabled(empty($carrito) || ($tipo === 'mesa' && !$mesaId) || ($tipo === 'mesa' && $this->comandaYaEnviadaACocina()))
                                     class="h-11 rounded-xl bg-gradient-to-r from-[#10b981] to-[#059669] hover:from-[#059669] hover:to-[#047857] text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-[#10b981]/20 active:scale-95 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -1062,6 +1069,7 @@
                                 @else
                                     <button
                                         wire:click="solicitarCobroCaja"
+                                        wire:loading.attr="disabled"
                                         type="button"
                                         @disabled((empty($carrito) && !$this->obtenerPedidoActivoMesa()) || ($tipo === 'mesa' && $this->comandaRequiereEnvioCocina()) || $this->comandaActivaBloqueaCobro() || $this->esMesaDeOtroMesero())
                                         class="h-11 rounded-xl bg-gradient-to-r from-[#2eb8b4] to-[#1e8e8a] hover:brightness-110 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"

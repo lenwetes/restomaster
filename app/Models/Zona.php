@@ -3,12 +3,15 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @method static Builder<Zona> deSucursal(?int $sucursalId = null)
+ * @method static Builder<Zona> activas()
+ */
 #[Fillable([
     'sucursal_id',
     'nombre',
@@ -72,16 +75,22 @@ class Zona extends Model
         return $this->hasMany(TurnoMeseroZona::class, 'zona_id')->orderBy('orden', 'asc');
     }
 
-    #[Scope]
-    protected function deSucursal(Builder $query, ?int $sucursalId = null): Builder
+    /**
+     * @param  Builder<Zona>  $query
+     * @return Builder<Zona>
+     */
+    public function scopeDeSucursal(Builder $query, ?int $sucursalId = null): Builder
     {
         $id = $sucursalId ?? auth()->user()?->sucursal_id ?? 1;
 
         return $query->where('sucursal_id', $id);
     }
 
-    #[Scope]
-    protected function activas(Builder $query): Builder
+    /**
+     * @param  Builder<Zona>  $query
+     * @return Builder<Zona>
+     */
+    public function scopeActivas(Builder $query): Builder
     {
         return $query->where('activa', true);
     }

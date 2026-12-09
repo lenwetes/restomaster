@@ -15,7 +15,7 @@
         "laravel/tinker": "^3.0",
         "livewire/livewire": "^4.4",
         "livewire/volt": "^1.11",
-        "predis/predis": "*"
+        "predis/predis": "^3.6"
     },
     "require-dev": {
         "barryvdh/laravel-debugbar": "^4.4",

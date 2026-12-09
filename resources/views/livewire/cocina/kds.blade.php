@@ -328,7 +328,7 @@ new class () extends Component {
     }
 }; ?>
 
-<div wire:poll.3s
+<div wire:poll.10s.visible
      x-data="{
          sonarTimbre() {
              try {
@@ -512,7 +512,9 @@ new class () extends Component {
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 items-start">
                 @forelse($pedidos as $pedido)
                     @php
-                        $minutos = $pedido->created_at->diffInMinutes(now());
+                        $segundosTotales = (int) $pedido->created_at->diffInSeconds(now());
+                        $minutos = intdiv($segundosTotales, 60);
+                        $segundosRestantes = $segundosTotales % 60;
                         $esUrgente = $minutos >= 15;
                         $esAdvertencia = $minutos >= 8 && $minutos < 15;
 
@@ -534,7 +536,7 @@ new class () extends Component {
                         $todosListos = $pedido->items->every(fn($i) => in_array($i->estado_cocina, ['listo', 'entregado', 'cancelado']));
                     @endphp
 
-                    <article class="flex flex-col justify-between rounded-3xl border overflow-hidden shadow-sm transition-all duration-200 hover:shadow-md {{ $cardBorder }}">
+                    <article wire:key="kds-pedido-{{ $pedido->id }}" class="flex flex-col justify-between rounded-3xl border overflow-hidden shadow-sm transition-all duration-200 hover:shadow-md {{ $cardBorder }}">
                         <!-- Top Urgency Ribbon -->
                         <div class="h-1.5 w-full {{ $ribbonColor }}"></div>
 
@@ -560,14 +562,14 @@ new class () extends Component {
                                     <!-- Elapsed Time in kds-timer Tabular Numerals -->
                                     <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-mono font-black {{ $timerStyle }}">
                                         <span class="material-symbols-outlined text-[15px]">schedule</span>
-                                        <span>{{ sprintf('%02d', $minutos) }}:{{ sprintf('%02d', now()->second) }}m</span>
+                                        <span>{{ sprintf('%02d', $minutos) }}:{{ sprintf('%02d', $segundosRestantes) }}m</span>
                                     </div>
                                 </div>
 
                                 <!-- Ticket Items Dense Checklist -->
                                 <div class="mt-3.5 space-y-2">
                                     @foreach($pedido->items as $item)
-                                        <div class="flex items-start justify-between gap-2 rounded-2xl border border-surface-container-high bg-surface-container-low p-2.5">
+                                        <div wire:key="kds-item-{{ $item->id }}" class="flex items-start justify-between gap-2 rounded-2xl border border-surface-container-high bg-surface-container-low p-2.5">
                                             <div class="space-y-1 min-w-0">
                                                 <div class="flex items-center gap-2">
                                                     <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface-container text-xs font-mono font-black text-on-surface">
@@ -594,7 +596,8 @@ new class () extends Component {
                                                         <button 
                                                             type="button"
                                                             wire:click="tomarItem({{ $item->id }})"
-                                                            class="rounded-xl bg-surface-container px-2.5 py-1.5 text-xs font-bold text-on-surface hover:bg-surface-container-high active:scale-95 transition-all cursor-pointer"
+                                                            wire:loading.attr="disabled"
+                                                            class="min-h-[44px] min-w-[68px] rounded-xl bg-surface-container px-3.5 py-2.5 text-xs font-bold text-on-surface hover:bg-surface-container-high active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                                                         >
                                                             Tomar
                                                         </button>
@@ -609,12 +612,13 @@ new class () extends Component {
                                                         <button 
                                                             type="button"
                                                             wire:click="marcarListo({{ $item->id }})"
-                                                            class="rounded-xl bg-primary px-2.5 py-1.5 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container active:scale-95 transition-all cursor-pointer"
+                                                            wire:loading.attr="disabled"
+                                                            class="min-h-[44px] rounded-xl bg-primary px-3.5 py-2.5 text-xs font-bold text-on-primary shadow-sm hover:bg-primary-container active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                                                         >
                                                             Prep → Listo
                                                         </button>
                                                     @else
-                                                        <span class="inline-flex items-center gap-1 rounded-xl bg-amber-500/10 px-2 py-1 text-[11px] font-bold text-amber-700 border border-amber-500/20">
+                                                        <span class="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-bold text-amber-400 border border-amber-500/30">
                                                             <span>En {{ ucfirst($item->area_cocina) }}</span>
                                                         </span>
                                                     @endcan
@@ -650,7 +654,8 @@ new class () extends Component {
                                         <button 
                                             type="button"
                                             wire:click="marcarTodaComandaLista({{ $pedido->id }})"
-                                            class="flex items-center gap-1.5 rounded-xl bg-secondary px-3.5 py-2 text-xs font-extrabold text-on-secondary shadow-sm hover:bg-secondary-fixed-dim active:scale-95 transition-all cursor-pointer"
+                                            wire:loading.attr="disabled"
+                                            class="min-h-[44px] flex items-center gap-1.5 rounded-xl bg-secondary px-4 py-2.5 text-xs font-extrabold text-on-secondary shadow-sm hover:bg-secondary-fixed-dim active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                                         >
                                             <span class="material-symbols-outlined text-[16px]">done_all</span>
                                             <span>✓ Todo Listo</span>
@@ -659,7 +664,8 @@ new class () extends Component {
                                         <button 
                                             type="button"
                                             wire:click="marcarComandaEntregada({{ $pedido->id }})"
-                                            class="flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-extrabold text-on-primary shadow-sm hover:bg-primary-container active:scale-95 transition-all cursor-pointer"
+                                            wire:loading.attr="disabled"
+                                            class="min-h-[44px] flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs font-extrabold text-on-primary shadow-sm hover:bg-primary-container active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                                         >
                                             <span class="material-symbols-outlined text-[16px]">delivery_dining</span>
                                             <span>🚀 Despachar</span>

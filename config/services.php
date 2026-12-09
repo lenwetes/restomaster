@@ -45,7 +45,7 @@ return [
         'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID', ''),
         'waba_id' => env('WHATSAPP_WABA_ID', ''),
         'token' => env('WHATSAPP_ACCESS_TOKEN', ''),
-        'webhook_verify_token' => env('WHATSAPP_WEBHOOK_VERIFY_TOKEN', 'restomaster_crm_webhook'),
+        'webhook_verify_token' => env('WHATSAPP_WEBHOOK_VERIFY_TOKEN'),
         'app_secret' => env('WHATSAPP_APP_SECRET', ''),
         'api_version' => env('WHATSAPP_API_VERSION', 'v21.0'),
     ],
@@ -61,21 +61,21 @@ return [
         'resolucion_fecha_hasta' => env('DIAN_RESOLUCION_HASTA', '2027-01-01'),
         'rango_desde' => (int) env('DIAN_RANGO_DESDE', 1),
         'rango_hasta' => (int) env('DIAN_RANGO_HASTA', 500000),
-        'clave_tecnica' => env('DIAN_CLAVE_TECNICA', 'fc8eac422eba16e22ffd8c6f94b3f40a6e38162c'),
+        'clave_tecnica' => env('DIAN_CLAVE_TECNICA'),
         'ambiente' => env('DIAN_AMBIENTE', '2'), // 1: Producción, 2: Habilitación/Sandbox
     ],
 
     'wompi' => [
-        'public_key' => env('WOMPI_PUBLIC_KEY', 'pub_test_Q5yDA9xoKdePzhSGeVe9KStXOmIOfoTr'),
-        'private_key' => env('WOMPI_PRIVATE_KEY', 'prv_test_X2Z1bZJmQOloD8rB4p6G'),
-        'integrity_secret' => env('WOMPI_INTEGRITY_SECRET', 'test_integrity_c64K1Y9fGqWz7Xy0A'),
-        'events_secret' => env('WOMPI_EVENTS_SECRET', 'test_events_u87V3bX1yZ'),
+        'public_key' => env('WOMPI_PUBLIC_KEY'),
+        'private_key' => env('WOMPI_PRIVATE_KEY'),
+        'integrity_secret' => env('WOMPI_INTEGRITY_SECRET'),
+        'events_secret' => env('WOMPI_EVENTS_SECRET'),
         'api_url' => env('WOMPI_API_URL', 'https://sandbox.wompi.co/v1'),
     ],
 
     'bold' => [
-        'api_key' => env('BOLD_API_KEY', 'bold_test_key_abc123'),
-        'secret_key' => env('BOLD_SECRET_KEY', 'bold_secret_xyz789'),
+        'api_key' => env('BOLD_API_KEY'),
+        'secret_key' => env('BOLD_SECRET_KEY'),
         'api_url' => env('BOLD_API_URL', 'https://api.bold.co'),
     ],
 

@@ -1,6 +1,6 @@
 <!-- Modal de Apertura Rápida de Turno de Caja desde POS -->
 @if($mostrarModalAperturaPos)
-    <div x-data @keydown.escape.window="$wire.set('mostrarModalAperturaPos', false)" class="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/40 backdrop-blur-sm p-4 animate-fade-in">
+    <div x-data @keydown.escape.window="$wire.set('mostrarModalAperturaPos', false)" class="fixed inset-0 z-50 flex items-center justify-center bg-scrim/80 backdrop-blur-sm p-4 animate-fade-in">
         <div role="dialog" aria-modal="true" aria-labelledby="modal-apertura-pos-title" class="w-full max-w-md rounded-3xl bg-surface-container-lowest p-6 shadow-2xl border border-surface-container-highest max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-surface-container-high pb-3">
                 <div class="flex items-center gap-2">
@@ -71,8 +71,10 @@
                     Cancelar
                 </button>
                 <button 
+                    type="button"
                     wire:click="abrirTurnoDesdePos" 
-                    class="rounded-xl bg-primary py-3 text-xs font-black text-on-primary shadow-md hover:bg-primary-container active:scale-95 transition-all cursor-pointer"
+                    wire:loading.attr="disabled"
+                    class="rounded-xl bg-primary py-3 text-xs font-black text-on-primary shadow-md hover:bg-primary-container active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                 >
                     ✓ Abrir Turno y Cobrar
                 </button>
