@@ -297,6 +297,61 @@ new class () extends Component {
             </div>
         </div>
 
+        <!-- Command Palette Rápida de Módulos (Ctrl+K) -->
+        <div
+            x-data="{
+                filtroModulo: '',
+                modulos: [
+                    { nombre: 'Dashboard', url: '{{ route('dashboard') }}', icono: 'dashboard' },
+                    { nombre: 'POS Terminal', url: '{{ route('pos') }}', icono: 'point_of_sale' },
+                    { nombre: 'Salón & Mesas', url: '{{ route('mesas') }}', icono: 'table_restaurant' },
+                    { nombre: 'Cocina KDS', url: '{{ route('cocina') }}', icono: 'skillet' },
+                    { nombre: 'Caja & Turnos', url: '{{ route('caja') }}', icono: 'payments' },
+                    { nombre: 'Menú & Carta', url: '{{ route('menu') }}', icono: 'restaurant_menu' },
+                    { nombre: 'Inventario', url: '{{ route('inventario') }}', icono: 'inventory_2' },
+                    { nombre: 'Proveedores', url: '{{ route('proveedores') }}', icono: 'local_shipping' },
+                    { nombre: 'Cuentas por Pagar', url: '{{ route('cxp') }}', icono: 'request_quote' },
+                    { nombre: 'Delivery', url: '{{ route('delivery') }}', icono: 'two_wheeler' },
+                    { nombre: 'Reservas', url: '{{ route('reservas') }}', icono: 'event_seat' },
+                    { nombre: 'Clientes & VIP', url: '{{ route('clientes') }}', icono: 'groups' },
+                    { nombre: 'CRM & Chats', url: '{{ route('crm') }}', icono: 'mark_chat_unread' },
+                    { nombre: 'Reportes', url: '{{ route('reportes') }}', icono: 'monitoring' },
+                    { nombre: 'Turnos Semanales', url: '{{ route('turnos') }}', icono: 'calendar_month' },
+                    { nombre: 'Impresión', url: '{{ route('impresion') }}', icono: 'print' },
+                ],
+                get filtrados() {
+                    const q = this.filtroModulo.trim().toLowerCase();
+                    if (!q) return this.modulos.slice(0, 6);
+                    return this.modulos.filter(m => m.nombre.toLowerCase().includes(q));
+                }
+            }"
+            class="px-4 py-2.5 bg-surface-container-low/90 border-b border-surface-container-highest space-y-2 shrink-0"
+        >
+            <div class="relative">
+                <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[15px] text-on-surface-variant">bolt</span>
+                <input
+                    type="search"
+                    x-model="filtroModulo"
+                    placeholder="Ir rápido a un módulo (POS, Caja, CxP, Inventario, Reservas...)"
+                    aria-label="Navegación rápida de módulos"
+                    class="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface-container-lowest border border-surface-container-highest text-xs text-on-surface placeholder-on-surface-variant"
+                />
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+                <template x-for="mod in filtrados" :key="mod.url">
+                    <a
+                        :href="mod.url"
+                        wire:navigate
+                        @click="abierto = false"
+                        class="inline-flex items-center gap-1 rounded-lg bg-surface-container hover:bg-primary hover:text-on-primary border border-surface-container-highest px-2.5 py-1 text-[11px] font-bold text-on-surface transition-colors"
+                    >
+                        <span class="material-symbols-outlined text-[14px]" x-text="mod.icono"></span>
+                        <span x-text="mod.nombre"></span>
+                    </a>
+                </template>
+            </div>
+        </div>
+
         <!-- Chat Body / Messages History -->
         <div 
             x-ref="chatContainer"

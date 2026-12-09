@@ -6,6 +6,30 @@
 ---
 
 ## Última Actualización
+2026-12-09 | Antigravity | ⚡ **MEJORAS PRÁCTICAS DE UI/UX Y EFICIENCIA OPERATIVA EN TODOS LOS MÓDULOS CLAVE:**
+- **1. Caja, Inventario y POS Escritorio:**
+  - `caja/control.blade.php`: eliminado el modal legado `$mostrarModalCobroPendiente` dejando a `modal-cobro-unificado` como flujo único de cobro.
+  - `inventario/index.blade.php`: eliminado fallback riesgoso `$selectedInsumoId ?? 1` (botones contextuales deshabilitados hasta elegir insumo), sucursal dinámica y contraste dark-mode en aviso de solo lectura.
+  - `pos/partials/vista-escritorio.blade.php`: añadidos atajos de teclado (`/` buscador, `F2` enviar a cocina, `F4` cobrar) y ampliados steppers de tarjetas de producto de `24px` a `36×36px` (`w-9 h-9`) con `aria-label`.
+- **2. Cocina KDS (`cocina/kds.blade.php`):**
+  - Añadida barra superior **"En Producción (All-Day)"** con totales consolidados de platos pendientes/en preparación.
+  - Cronómetro live segundo a segundo en cliente (Alpine.js) y auto-cierre (6s) de la alerta flotante de nueva comanda.
+- **3. Delivery, Menú, CxP y Navegación:**
+  - `delivery/index.blade.php`: añadido `wire:poll.15s.visible`, buscador rápido, sucursal dinámica y botones 1-toque **Google Maps**, **Waze** y **WhatsApp Cliente**.
+  - `menu/index.blade.php`: barra de búsqueda en vivo, filtro por estación de cocina y checkbox **"Solo agotados (86)"**.
+  - `cxp/index.blade.php`: buscador rápido y botón 1-clic **"Saldar 100%"** junto a `Abonar`.
+  - `layout/navigation.blade.php`: añadidos enlaces faltantes de **Cuentas por Pagar (`cxp`)** y **Equipo & Trabajadores (`trabajadores`)**.
+- **4. Portal del Comensal, Reservas y Command Palette (`Ctrl+K`):**
+  - `PerfilClienteController.php` y `cliente/perfil.blade.php`: reemplazada llamada externa `api.qrserver.com` por generación local de QR SVG (`BaconQrCode`) y añadidos botones rápidos **Pedir Delivery** y **Reservar Mesa**.
+  - `mesa/menu-publico.blade.php`: añadidos botones 1-toque **Llamar Mesero** y **Pedir la Cuenta** con anti-spam (45s) y notificación directa a `NotificacionUsuario`.
+  - `reservas/index.blade.php`: añadido buscador en vivo por nombre/teléfono/código en el calendario y corregido contraste de pendientes.
+  - `admin/copilot-drawer.blade.php`: añadida **Command Palette** de navegación rápida a los 16 módulos (0ms Alpine.js) dentro del drawer `Ctrl+K`.
+- **5. Verificación:**
+  - `npm run build`, `Pint`, `PHPStan` y suites de pruebas de Caja, POS, KDS, Delivery, Menú, CxP y Portal Cliente pasando al 100%.
+
+---
+
+## Actualización previa
 2026-12-09 | Antigravity | 🔐 **IMPLEMENTACIÓN 2FA TOTP (RFC 6238) + CIERRE DE FASE 6:**
 - **1. Migración y Servicio TOTP sin Dependencias Externas:**
   - `database/migrations/2026_12_09_190000_add_two_factor_columns_to_users_table.php`: columnas cifradas `two_factor_secret`, `two_factor_recovery_codes` y `two_factor_confirmed_at` en `users`.

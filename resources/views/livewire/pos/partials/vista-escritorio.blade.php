@@ -17,6 +17,20 @@
             @abrir-selector-mesa.window="modalMesasAbierto = true"
             @notificacion-mesa-requerida.window="mostrarToast($event.detail?.mensaje)"
             @keydown.escape.window="modalMesasAbierto = false"
+            @keydown.window="
+                const tag = document.activeElement?.tagName;
+                const enInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+                if ($event.key === '/' && !enInput) {
+                    $event.preventDefault();
+                    document.querySelector('input[placeholder*=Buscar]')?.focus();
+                } else if ($event.key === 'F2') {
+                    $event.preventDefault();
+                    $wire.enviarACocina();
+                } else if ($event.key === 'F4') {
+                    $event.preventDefault();
+                    $wire.abrirModalCobro();
+                }
+            "
         >
             <!-- Toast Flotante Visualmente Agradable -->
             <div 
@@ -748,29 +762,32 @@
                                 <div class="mt-2.5 pt-2 border-t border-[#32231c] flex items-center justify-between shrink-0">
                                     <span class="text-sm font-mono font-black text-[#ff8080]">${{ number_format((float) $prod->precio, 0, ',', '.') }}</span>
                                     @if($inCart)
-                                        <div class="flex items-center gap-1 bg-[#120d0b] p-0.5 rounded-lg border border-[#32231c]" @click.stop>
+                                        <div class="flex items-center gap-1 bg-[#120d0b] p-0.5 rounded-xl border border-[#32231c]" @click.stop>
                                             <button 
                                                 type="button"
                                                 wire:click.stop="decrementarCantidad({{ $prod->id }})" 
-                                                class="w-6 h-6 rounded bg-[#251b16] text-white text-xs font-black hover:bg-[#e0442e] flex items-center justify-center transition active:scale-90 cursor-pointer"
+                                                class="w-9 h-9 rounded-lg bg-[#251b16] text-white text-sm font-black hover:bg-[#e0442e] flex items-center justify-center transition active:scale-90 cursor-pointer"
                                                 title="Restar 1"
+                                                aria-label="Restar 1 {{ $prod->nombre }}"
                                             >-</button>
-                                            <span class="w-4 text-center font-mono font-bold text-xs text-white">
+                                            <span class="w-5 text-center font-mono font-bold text-xs text-white">
                                                 {{ $carrito[$prod->id]['cantidad'] }}
                                             </span>
                                             <button 
                                                 type="button"
                                                 wire:click.stop="incrementarCantidad({{ $prod->id }})" 
-                                                class="w-6 h-6 rounded bg-[#251b16] text-white text-xs font-black hover:bg-[#e0442e] flex items-center justify-center transition active:scale-90 cursor-pointer"
+                                                class="w-9 h-9 rounded-lg bg-[#251b16] text-white text-sm font-black hover:bg-[#e0442e] flex items-center justify-center transition active:scale-90 cursor-pointer"
                                                 title="Sumar 1"
+                                                aria-label="Sumar 1 {{ $prod->nombre }}"
                                             >+</button>
                                         </div>
                                     @else
                                         <button 
                                             type="button"
                                             wire:click.stop="agregarProducto({{ $prod->id }})" 
-                                            class="w-6 h-6 rounded bg-[#251b16] text-white text-xs font-black hover:bg-[#e0442e] flex items-center justify-center border border-[#3d2b22] transition active:scale-90 cursor-pointer"
+                                            class="w-9 h-9 rounded-lg bg-[#251b16] text-white text-base font-black hover:bg-[#e0442e] flex items-center justify-center border border-[#3d2b22] transition active:scale-90 cursor-pointer"
                                             title="Agregar al pedido"
+                                            aria-label="Agregar {{ $prod->nombre }} al pedido"
                                         >+</button>
                                     @endif
                                 </div>

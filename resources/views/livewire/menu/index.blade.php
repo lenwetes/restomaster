@@ -201,10 +201,27 @@ new class () extends Component {
         }
     }
 
+    public string $busqueda = '';
+
+    public string $filtroArea = 'todas';
+
+    public bool $soloInactivos = false;
+
     public function with(): array
     {
+        $termino = trim($this->busqueda);
+
         return [
-            'categorias' => Categoria::with(['productos' => function ($q) {
+            'categorias' => Categoria::with(['productos' => function ($q) use ($termino) {
+                if ($termino !== '') {
+                    $q->where('nombre', 'like', "%{$termino}%");
+                }
+                if ($this->filtroArea !== 'todas') {
+                    $q->where('area_cocina', $this->filtroArea);
+                }
+                if ($this->soloInactivos) {
+                    $q->where('activo', false);
+                }
                 $q->orderBy('nombre');
             }])->orderBy('orden')->orderBy('nombre')->get(),
         ];
@@ -225,7 +242,7 @@ new class () extends Component {
                 </span>
             </div>
             <p class="text-xs text-on-surface-variant mt-0.5">
-                Creación y administración en vivo de platos, rolls, bebidas, precios y estaciones
+                Creación y administración en vivo de platos, bebidas, precios y estaciones de cocina
             </p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
@@ -258,6 +275,33 @@ new class () extends Component {
             </a>
         </div>
     </header>
+
+    <!-- Barra de Búsqueda Rápida y Filtros de Estación / 86 -->
+    <div class="bg-surface-container-lowest p-3.5 rounded-2xl border border-surface-container-highest shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div class="relative flex-1 max-w-md">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-on-surface-variant">search</span>
+            <input
+                type="search"
+                wire:model.live.debounce.250ms="busqueda"
+                placeholder="Buscar plato, bebida o servicio..."
+                aria-label="Buscar en el menú"
+                class="w-full pl-9 pr-3 py-2 rounded-xl border border-outline-variant/30 bg-surface-container-low text-xs font-semibold text-on-surface placeholder-on-surface-variant"
+            />
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+            <select wire:model.live="filtroArea" aria-label="Filtrar por estación" class="rounded-xl border border-outline-variant/30 bg-surface-container-low px-3 py-2 text-xs font-bold text-on-surface">
+                <option value="todas">Todas las estaciones</option>
+                <option value="caliente">Cocina Caliente</option>
+                <option value="fria">Cocina Fría</option>
+                <option value="barra">Barra / Bebidas</option>
+                <option value="postres">Postres</option>
+            </select>
+            <label class="inline-flex items-center gap-2 rounded-xl border border-outline-variant/30 bg-surface-container-low px-3 py-2 text-xs font-bold text-on-surface cursor-pointer select-none">
+                <input type="checkbox" wire:model.live="soloInactivos" class="rounded text-primary focus:ring-primary" />
+                <span>Solo agotados (86)</span>
+            </label>
+        </div>
+    </div>
 
     @if($mensajeExito)
         <div class="flex items-center justify-between rounded-2xl bg-secondary-container/50 p-4 border border-secondary/30 text-on-secondary-container animate-fade-in">

@@ -785,6 +785,22 @@ new class () extends Component {
                 </div>
 
                 @if (in_array(Auth::user()?->role?->slug, ['admin', 'gerente']))
+                    <!-- Cuentas por Pagar (CXP-01) -->
+                    <a
+                        href="{{ route('cxp') }}"
+                        wire:navigate
+                        title="Cuentas por Pagar"
+                        class="flex items-center justify-between rounded-xl px-3 h-10 text-sm font-bold transition-all duration-150 {{ request()->routeIs('cxp') ? 'bg-primary-container text-on-primary shadow-[0_2px_8px_rgba(205,70,48,0.25)]' : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface' }}"
+                    >
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="material-symbols-outlined text-[20px] shrink-0">request_quote</span>
+                            <span class="sidebar-text truncate">Cuentas por Pagar</span>
+                        </div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider opacity-70 sidebar-badge">CXP</span>
+                    </a>
+                @endif
+
+                @if (in_array(Auth::user()?->role?->slug, ['admin', 'gerente']))
                     <!-- Turnos Semanales (TUR-01) -->
                     <a
                         href="{{ route('turnos') }}"
@@ -829,6 +845,22 @@ new class () extends Component {
                             <span class="sidebar-text truncate">Impresión & Spooler</span>
                         </div>
                         <span class="text-[10px] font-bold uppercase tracking-wider opacity-70 sidebar-badge">IMP</span>
+                    </a>
+                @endif
+
+                @if (Auth::user()?->role?->slug === 'admin')
+                    <!-- Trabajadores y Roles (TRB-01) -->
+                    <a
+                        href="{{ route('trabajadores') }}"
+                        wire:navigate
+                        title="Equipo & Trabajadores"
+                        class="flex items-center justify-between rounded-xl px-3 h-10 text-sm font-bold transition-all duration-150 {{ request()->routeIs('trabajadores') ? 'bg-primary-container text-on-primary shadow-[0_2px_8px_rgba(205,70,48,0.25)]' : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface' }}"
+                    >
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="material-symbols-outlined text-[20px] shrink-0">badge</span>
+                            <span class="sidebar-text truncate">Equipo & Trabajadores</span>
+                        </div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider opacity-70 sidebar-badge">TRB</span>
                     </a>
                 @endif
 

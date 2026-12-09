@@ -1078,55 +1078,6 @@ new class () extends Component {
         </div>
     @endif
 
-    @if($mostrarModalCobroPendiente && $cobroPendienteId)
-        @php $pedidoPendiente = $cobrosPendientes->firstWhere('id', $cobroPendienteId); @endphp
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
-            <div class="w-full max-w-md rounded-3xl bg-surface-container-lowest text-on-surface p-6 shadow-2xl border border-outline-variant/20 space-y-4">
-                <div class="flex items-center justify-between border-b border-outline-variant/15 pb-3">
-                    <h3 class="text-sm font-black text-on-surface flex items-center gap-2">
-                        <span class="material-symbols-outlined text-primary text-[18px]">point_of_sale</span>
-                        Cobrar solicitud de salón
-                    </h3>
-                    <button type="button" wire:click="cerrarCobroPendiente" class="text-on-surface-variant hover:text-on-surface cursor-pointer">
-                        <span class="material-symbols-outlined">close</span>
-                    </button>
-                </div>
-                @if($pedidoPendiente)
-                    <div class="rounded-2xl bg-surface-container-low p-3.5 border border-outline-variant/20 text-xs space-y-1">
-                        <p class="font-black text-on-surface text-sm">{{ $pedidoPendiente->mesa ? 'Mesa '.$pedidoPendiente->mesa->numero : $pedidoPendiente->codigo }}</p>
-                        <p class="text-on-surface-variant">Mesero: {{ $pedidoPendiente->mesero?->name ?? '—' }} · Total: ${{ number_format((float) $pedidoPendiente->total, 0, ',', '.') }}</p>
-                    </div>
-                @endif
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="text-xs font-bold text-on-surface">Método de pago</label>
-                        <select wire:model="metodoPagoPendiente" class="mt-1 w-full rounded-xl border border-outline-variant/30 bg-surface-container-low px-3 py-2.5 text-xs text-on-surface focus:border-primary focus:ring-0 min-h-[44px]">
-                            <option value="efectivo">Efectivo</option>
-                            <option value="tarjeta">Tarjeta</option>
-                            <option value="transferencia">Transferencia</option>
-                            <option value="mixto">Mixto</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="text-xs font-bold text-on-surface">Monto recibido</label>
-                        <input type="number" min="0" step="100" wire:model="montoPagadoPendiente" class="mt-1 w-full rounded-xl border border-outline-variant/30 bg-surface-container-low px-3 py-2.5 text-xs text-on-surface focus:border-primary focus:ring-0 min-h-[44px]" />
-                        @error('montoPagadoPendiente')
-                            <p class="text-xs text-error font-medium mt-1">{{ $message }}</p>
-                        @enderror
-                    </div>
-                </div>
-                <div>
-                    <label class="text-xs font-bold text-on-surface">Propina (opcional)</label>
-                    <input type="number" min="0" step="100" wire:model="propinaPendiente" class="mt-1 w-full rounded-xl border border-outline-variant/30 bg-surface-container-low px-3 py-2.5 text-xs text-on-surface focus:border-primary focus:ring-0 min-h-[44px]" />
-                </div>
-                <div class="flex justify-end gap-2 pt-1">
-                    <button type="button" wire:click="cerrarCobroPendiente" class="rounded-xl px-4 py-2.5 font-bold text-on-surface-variant hover:bg-surface-container-high cursor-pointer min-h-[44px]">Cancelar</button>
-                    <button type="button" wire:click="cobrarPendiente" wire:loading.attr="disabled" class="rounded-xl bg-secondary px-5 py-2.5 font-black text-white shadow-sm hover:bg-secondary-fixed-dim cursor-pointer min-h-[44px] disabled:opacity-50">Confirmar cobro</button>
-                </div>
-            </div>
-        </div>
-    @endif
-
     <!-- PESTAÑAS DE NAVEGACIÓN: OPERACIÓN EN VIVO / GESTIÓN POR CAJA / COMPARATIVO -->
     <div class="flex items-center gap-2 p-1.5 bg-surface-container rounded-2xl border border-surface-container-highest max-w-xl">
         <button

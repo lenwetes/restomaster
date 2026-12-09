@@ -159,6 +159,61 @@ new #[Layout('layouts.menu-cliente')] class extends Component {
         // Polling hook para refrescar pedido en vivo
     }
 
+    public ?string $avisoAsistencia = null;
+
+    public function llamarMesero(): void
+    {
+        $this->enviarSolicitudAsistencia('llamado_mesero', 'Mesa solicita mesero', 'solicita atención de mesero en mesa.');
+    }
+
+    public function pedirCuenta(): void
+    {
+        $this->enviarSolicitudAsistencia('solicitud_cuenta_qr', 'Mesa solicita la cuenta', 'solicita la cuenta para pagar.');
+    }
+
+    protected function enviarSolicitudAsistencia(string $tipo, string $titulo, string $accionTexto): void
+    {
+        $mesa = Mesa::where('numero', $this->numeroMesa)->first();
+        if (! $mesa) {
+            return;
+        }
+
+        $cacheKey = "mesa_qr_asistencia:{$mesa->id}:{$tipo}";
+        if (! \Illuminate\Support\Facades\Cache::add($cacheKey, true, now()->addSeconds(45))) {
+            $this->avisoAsistencia = 'Ya avisamos a tu mesero hace un momento. ¡Enseguida te atendemos!';
+
+            return;
+        }
+
+        $destinatarios = collect();
+        if ($mesa->mesero_id) {
+            $destinatarios = \App\Models\User::where('id', $mesa->mesero_id)->where('activo', true)->get();
+        }
+        if ($destinatarios->isEmpty()) {
+            $destinatarios = \App\Models\User::whereHas('role', fn ($q) => $q->whereIn('slug', ['mesero', 'cajero']))
+                ->when($mesa->sucursal_id, fn ($q) => $q->where('sucursal_id', $mesa->sucursal_id))
+                ->where('activo', true)
+                ->take(5)
+                ->get();
+        }
+
+        foreach ($destinatarios as $user) {
+            \App\Models\NotificacionUsuario::create([
+                'user_id' => $user->id,
+                'tipo' => $tipo,
+                'titulo' => "{$titulo} · Mesa #{$mesa->numero}",
+                'cuerpo' => "Mesa #{$mesa->numero} (Zona {$mesa->zona}) {$accionTexto}",
+                'datos' => ['mesa_id' => $mesa->id, 'mesa_numero' => $mesa->numero],
+                'leida' => false,
+                'created_at' => now(),
+            ]);
+        }
+
+        $this->avisoAsistencia = $tipo === 'solicitud_cuenta_qr'
+            ? '¡Listo! Avisamos a tu mesero y a caja para llevarte la cuenta.'
+            : '¡Aviso enviado! Tu mesero viene en camino a la Mesa #'.$mesa->numero.'.';
+    }
+
     public function with(): array
     {
         $mesa = $this->mesaId ? Mesa::find($this->mesaId) : null;
@@ -368,6 +423,35 @@ new #[Layout('layouts.menu-cliente')] class extends Component {
                         ${{ number_format($pedidoActual->total, 0, ',', '.') }} COP
                     </span>
                 </div>
+            </div>
+
+            @if ($avisoAsistencia)
+                <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[18px] text-emerald-600">check_circle</span>
+                    <span>{{ $avisoAsistencia }}</span>
+                </div>
+            @endif
+
+            <!-- Acciones Rápidas de Mesa: Llamar Mesero y Pedir Cuenta -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <button
+                    type="button"
+                    wire:click="llamarMesero"
+                    wire:loading.attr="disabled"
+                    class="min-h-[48px] py-3 px-3 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-extrabold flex items-center justify-center gap-1.5 hover:bg-amber-100 active:scale-95 transition cursor-pointer disabled:opacity-50"
+                >
+                    <span class="material-symbols-outlined text-[18px] text-amber-700">notifications_active</span>
+                    <span>Llamar Mesero</span>
+                </button>
+                <button
+                    type="button"
+                    wire:click="pedirCuenta"
+                    wire:loading.attr="disabled"
+                    class="min-h-[48px] py-3 px-3 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-extrabold flex items-center justify-center gap-1.5 hover:bg-emerald-100 active:scale-95 transition cursor-pointer disabled:opacity-50"
+                >
+                    <span class="material-symbols-outlined text-[18px] text-emerald-700">receipt_long</span>
+                    <span>Pedir la Cuenta</span>
+                </button>
             </div>
 
             <!-- Botón para Agregar Más Platos -->

@@ -232,6 +232,8 @@ new class () extends Component {
         }
     }
 
+    public string $busqueda = '';
+
     public function with(): array
     {
         // Sincronizar fecha con diaSeleccionado y mes/año
@@ -277,6 +279,15 @@ new class () extends Component {
 
         if ($this->mostrarSoloConfirmadas) {
             $reservasDelMesQuery->where('estado', 'confirmada');
+        }
+
+        $termino = trim($this->busqueda);
+        if ($termino !== '') {
+            $reservasDelMesQuery->where(function ($q) use ($termino) {
+                $q->where('nombre_contacto', 'like', "%{$termino}%")
+                    ->orWhere('telefono_contacto', 'like', "%{$termino}%")
+                    ->orWhere('codigo', 'like', "%{$termino}%");
+            });
         }
 
         $reservasDelMes = $reservasDelMesQuery->get();
@@ -692,8 +703,18 @@ new class () extends Component {
                     </button>
                 </div>
 
-                <!-- Derecha: Chips de KPIs + botón nueva reserva -->
+                <!-- Derecha: Buscador + Chips de KPIs + botón nueva reserva -->
                 <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative">
+                        <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[15px] text-on-surface-variant">search</span>
+                        <input
+                            type="search"
+                            wire:model.live.debounce.300ms="busqueda"
+                            placeholder="Buscar comensal o tel..."
+                            aria-label="Buscar reserva por nombre o teléfono"
+                            class="w-44 sm:w-52 pl-8 pr-3 py-1 rounded-full border border-surface-container-highest bg-surface-container text-xs text-on-surface placeholder-on-surface-variant"
+                        />
+                    </div>
                     <span class="inline-flex items-center gap-1 bg-surface-container border border-surface-container-highest rounded-full px-3 py-1 text-xs font-bold">
                         <span class="text-on-surface-variant">Reservas:</span>
                         <span class="text-primary font-black">{{ $kpisMes['total_reservas'] }}</span>
@@ -703,7 +724,7 @@ new class () extends Component {
                         <span class="text-secondary font-black">{{ $kpisMes['total_comensales'] }}</span>
                     </span>
                     @if ($kpisMes['solicitadas'] > 0)
-                        <span class="inline-flex items-center gap-1 bg-amber-500/10 text-amber-700 border border-amber-400/30 rounded-full px-3 py-1 text-xs font-bold animate-pulse">
+                        <span class="inline-flex items-center gap-1 bg-amber-500/15 text-amber-400 border border-amber-500/30 rounded-full px-3 py-1 text-xs font-bold animate-pulse">
                             ⏳ {{ $kpisMes['solicitadas'] }} pendiente{{ $kpisMes['solicitadas'] !== 1 ? 's' : '' }}
                         </span>
                     @endif

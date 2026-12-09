@@ -17,7 +17,13 @@ new class () extends Component {
 
     public string $filtroEstado = 'todos'; // 'todos', 'en_cocina', 'listo', 'en_ruta', 'entregado'
     public string $filtroCanal = 'todos'; // 'todos', 'web', 'whatsapp', 'telefono'
+    public string $busqueda = '';
     public ?int $pedidoSeleccionadoId = null;
+
+    public function updatedBusqueda(): void
+    {
+        $this->resetPage();
+    }
 
     public function updatedFiltroEstado(): void
     {
@@ -216,6 +222,16 @@ new class () extends Component {
             $query->where('canal_origen', $this->filtroCanal);
         }
 
+        $termino = trim($this->busqueda);
+        if ($termino !== '') {
+            $query->where(function ($q) use ($termino) {
+                $q->where('codigo', 'like', "%{$termino}%")
+                    ->orWhere('nombre_cliente', 'like', "%{$termino}%")
+                    ->orWhere('telefono_cliente', 'like', "%{$termino}%")
+                    ->orWhere('direccion_delivery', 'like', "%{$termino}%");
+            });
+        }
+
         $pedidos = $query->latest()->paginate(30);
         $metricas = app(DeliveryService::class)->obtenerMetricasDelivery();
         $flota = app(DeliveryService::class)->obtenerFlotaMotorizados();
@@ -230,7 +246,7 @@ new class () extends Component {
     }
 }; ?>
 
-<div class="space-y-6">
+<div class="space-y-6" wire:poll.15s.visible>
     <!-- Sub-header Operativo & Resumen de Métricas Flash (Stitch PED-04) -->
     <header class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
@@ -241,7 +257,7 @@ new class () extends Component {
                 </span>
                 <span class="text-on-surface-variant text-xs">•</span>
                 <span class="text-xs font-semibold text-on-surface-variant">
-                    Sede El Poblado MDE-01
+                    {{ Auth::user()?->sucursal?->nombre ?? 'Sede Principal' }}
                 </span>
             </div>
             <h1 class="text-2xl font-extrabold tracking-tight text-on-surface mt-1">
@@ -387,8 +403,18 @@ new class () extends Component {
                 </button>
             </div>
 
-            <!-- Filtro por Canal de Origen -->
-            <div class="flex items-center gap-1.5 overflow-x-auto self-start lg:self-auto">
+            <!-- Buscador Rápido + Filtro por Canal de Origen -->
+            <div class="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+                <div class="relative">
+                    <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-on-surface-variant">search</span>
+                    <input
+                        type="search"
+                        wire:model.live.debounce.300ms="busqueda"
+                        placeholder="Buscar cliente, tel, #orden..."
+                        aria-label="Buscar pedido delivery"
+                        class="w-48 sm:w-56 pl-8 pr-3 py-1.5 rounded-xl border border-outline-variant/30 bg-surface-container-low text-xs text-on-surface placeholder-on-surface-variant"
+                    />
+                </div>
                 <span class="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider mr-1">Canal:</span>
                 <button
                     wire:click="$set('filtroCanal', 'todos')"
@@ -465,7 +491,7 @@ new class () extends Component {
                                     </span>
                                 </div>
                                 <span class="text-xs text-on-surface-variant font-medium mt-0.5 block">
-                                    Creado hace {{ $p->created_at->diffForHumans(null, true) }} · Sede El Poblado
+                                    Creado hace {{ $p->created_at->diffForHumans(null, true) }} · {{ $p->sucursal?->nombre ?? Auth::user()?->sucursal?->nombre ?? 'Sede Principal' }}
                                 </span>
                             </div>
                         </div>
@@ -490,18 +516,41 @@ new class () extends Component {
                             <span class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Destinatario</span>
                             <span class="font-extrabold text-on-surface text-sm block mt-0.5">{{ $p->nombre_cliente }}</span>
                             @if($p->telefono_cliente)
-                                <a href="tel:{{ $p->telefono_cliente }}" class="font-bold text-secondary hover:underline flex items-center gap-1 mt-1">
-                                    <span class="material-symbols-outlined text-[14px]">call</span>
-                                    {{ $p->telefono_cliente }}
-                                </a>
+                                @php
+                                    $telWa = preg_replace('/\D/', '', $p->telefono_cliente);
+                                    if (strlen($telWa) === 10) { $telWa = '57'.$telWa; }
+                                @endphp
+                                <div class="flex flex-wrap items-center gap-2 mt-1.5">
+                                    <a href="tel:{{ $p->telefono_cliente }}" class="inline-flex items-center gap-1 rounded-lg bg-secondary/15 border border-secondary/30 px-2.5 py-1 font-bold text-secondary hover:bg-secondary/25">
+                                        <span class="material-symbols-outlined text-[14px]">call</span>
+                                        {{ $p->telefono_cliente }}
+                                    </a>
+                                    <a href="https://wa.me/{{ $telWa }}?text={{ rawurlencode('Hola '.$p->nombre_cliente.', tu pedido #'.$p->codigo.' de RestoMaster está en camino.') }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 font-bold text-emerald-400 hover:bg-emerald-500/25">
+                                        <span class="material-symbols-outlined text-[14px]">chat</span>
+                                        WhatsApp
+                                    </a>
+                                </div>
                             @endif
                         </div>
                         <div>
+                            @php $dirEntrega = $p->direccion_delivery ?: ($p->direccion?->direccion_completa ?? ''); @endphp
                             <span class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Dirección de Entrega</span>
                             <p class="font-bold text-on-surface mt-0.5 flex items-start gap-1">
                                 <span class="material-symbols-outlined text-[16px] text-primary shrink-0 mt-0.5">location_on</span>
-                                <span>{{ $p->direccion_delivery ?: ($p->direccion?->direccion_completa ?? 'Dirección no especificada') }}</span>
+                                <span>{{ $dirEntrega ?: 'Dirección no especificada' }}</span>
                             </p>
+                            @if($dirEntrega !== '')
+                                <div class="flex items-center gap-2 mt-1.5">
+                                    <a href="https://www.google.com/maps/search/?api=1&query={{ rawurlencode($dirEntrega) }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-lg bg-primary/15 border border-primary/30 px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-primary/25">
+                                        <span class="material-symbols-outlined text-[14px]">map</span>
+                                        Maps
+                                    </a>
+                                    <a href="https://waze.com/ul?q={{ rawurlencode($dirEntrega) }}&navigate=yes" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 border border-sky-500/30 px-2.5 py-1 text-[11px] font-bold text-sky-400 hover:bg-sky-500/25">
+                                        <span class="material-symbols-outlined text-[14px]">navigation</span>
+                                        Waze
+                                    </a>
+                                </div>
+                            @endif
                         </div>
                     </div>
 

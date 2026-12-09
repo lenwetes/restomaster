@@ -370,7 +370,11 @@ new class () extends Component {
 
     <!-- NOTIFICACIÓN GRÁFICA FLOTANTE: NUEVA COMANDA ENTRA A COCINA -->
     @if($notificacionComandaFlotante)
-        <div class="fixed top-5 right-5 z-50 max-w-sm w-full animate-bounce shadow-2xl">
+        <div
+            x-data
+            x-init="setTimeout(() => $wire.descartarNotificacionComanda(), 6000)"
+            class="fixed top-5 right-5 z-50 max-w-sm w-full shadow-2xl animate-fade-in"
+        >
             <div class="p-4 rounded-3xl bg-gradient-to-r from-[#1f1611] via-[#2d1b14] to-[#1f1611] border-2 border-[#10b981] shadow-[0_10px_35px_rgba(16,185,129,0.35)] flex items-start gap-3">
                 <div class="w-10 h-10 rounded-2xl bg-[#10b981] text-[#140e0b] flex items-center justify-center shrink-0 shadow-md">
                     <span class="material-symbols-outlined text-[24px]">restaurant</span>
@@ -508,6 +512,30 @@ new class () extends Component {
                 </div>
             </div>
 
+            @php
+                $resumenAllDay = $pedidos
+                    ->flatMap(fn ($p) => $p->items)
+                    ->filter(fn ($it) => in_array($it->estado_cocina, ['pendiente', 'en_preparacion'], true))
+                    ->groupBy('nombre_producto')
+                    ->map(fn ($grp) => $grp->sum('cantidad'))
+                    ->sortDesc()
+                    ->take(10);
+            @endphp
+            @if($resumenAllDay->isNotEmpty())
+                <div class="rounded-2xl border border-primary/25 bg-surface-container-lowest px-4 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+                    <span class="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-primary pr-2 border-r border-surface-container-high">
+                        <span class="material-symbols-outlined text-[16px]">local_fire_department</span>
+                        En Producción:
+                    </span>
+                    @foreach($resumenAllDay as $nombrePlato => $cantTotal)
+                        <span class="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-surface-container px-2.5 py-1 text-xs font-bold text-on-surface border border-surface-container-high">
+                            <span class="font-mono font-black text-primary">{{ $cantTotal }}x</span>
+                            <span>{{ $nombrePlato }}</span>
+                        </span>
+                    @endforeach
+                </div>
+            @endif
+
             <!-- Orders Grid (Stitch COC-01 Ergonomic Ticket Swimlanes) -->
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 items-start">
                 @forelse($pedidos as $pedido)
@@ -559,10 +587,21 @@ new class () extends Component {
                                         @endif
                                     </div>
 
-                                    <!-- Elapsed Time in kds-timer Tabular Numerals -->
-                                    <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-mono font-black {{ $timerStyle }}">
+                                    <!-- Elapsed Time in kds-timer Tabular Numerals (Live 1s Client Tick) -->
+                                    <div
+                                        x-data="{
+                                            secs: {{ $segundosTotales }},
+                                            get formatted() {
+                                                const m = String(Math.floor(this.secs / 60)).padStart(2, '0');
+                                                const s = String(this.secs % 60).padStart(2, '0');
+                                                return m + ':' + s + 'm';
+                                            }
+                                        }"
+                                        x-init="const t = setInterval(() => secs++, 1000); $cleanup(() => clearInterval(t));"
+                                        class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-mono font-black {{ $timerStyle }}"
+                                    >
                                         <span class="material-symbols-outlined text-[15px]">schedule</span>
-                                        <span>{{ sprintf('%02d', $minutos) }}:{{ sprintf('%02d', $segundosRestantes) }}m</span>
+                                        <span x-text="formatted">{{ sprintf('%02d', $minutos) }}:{{ sprintf('%02d', $segundosRestantes) }}m</span>
                                     </div>
                                 </div>
 

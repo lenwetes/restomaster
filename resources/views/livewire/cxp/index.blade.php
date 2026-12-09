@@ -8,6 +8,8 @@ use Livewire\Volt\Component;
 new class () extends Component {
     public ?int $cuentaPagoId = null;
 
+    public string $busqueda = '';
+
     public array $pagoForm = [
         'monto' => '',
         'metodo_pago' => 'efectivo',
@@ -37,9 +39,18 @@ new class () extends Component {
     {
         $service = app(CuentasPorPagarService::class);
 
+        $termino = trim($this->busqueda);
+
         return [
             'pendientes' => CuentaPorPagar::with('usuario')
                 ->whereIn('estado', ['pendiente', 'parcial'])
+                ->when($termino !== '', function ($q) use ($termino) {
+                    $q->where(function ($sub) use ($termino) {
+                        $sub->where('proveedor_nombre', 'like', "%{$termino}%")
+                            ->orWhere('numero_factura', 'like', "%{$termino}%")
+                            ->orWhere('concepto', 'like', "%{$termino}%");
+                    });
+                })
                 ->orderByDesc('fecha_emision')
                 ->get(),
             'pagadas' => CuentaPorPagar::with('usuario')
@@ -52,14 +63,15 @@ new class () extends Component {
         ];
     }
 
-    public function abrirPago(int $cuentaId): void
+    public function abrirPago(int $cuentaId, bool $saldarTotal = false): void
     {
+        $cuenta = CuentaPorPagar::find($cuentaId);
         $this->cuentaPagoId = $cuentaId;
         $this->pagoForm = [
-            'monto' => '',
+            'monto' => $saldarTotal && $cuenta ? (string) ((float) $cuenta->saldo_pendiente) : '',
             'metodo_pago' => 'efectivo',
             'comprobante' => '',
-            'notas' => '',
+            'notas' => $saldarTotal ? 'Pago total del saldo pendiente' : '',
         ];
     }
 
@@ -215,7 +227,19 @@ new class () extends Component {
 
     <!-- Cuentas pendientes -->
     <div class="rounded-3xl border border-outline-variant/20 bg-surface-container-lowest p-5 shadow-sm">
-        <h2 class="text-sm font-extrabold uppercase tracking-wider text-on-surface">Cuentas pendientes</h2>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 class="text-sm font-extrabold uppercase tracking-wider text-on-surface">Cuentas pendientes</h2>
+            <div class="relative w-full sm:w-64">
+                <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[16px] text-on-surface-variant">search</span>
+                <input
+                    type="search"
+                    wire:model.live.debounce.300ms="busqueda"
+                    placeholder="Buscar proveedor, factura..."
+                    aria-label="Buscar cuentas por pagar"
+                    class="w-full pl-9 pr-3 py-2 rounded-xl border border-outline-variant/30 bg-surface-container-low text-xs text-on-surface placeholder-on-surface-variant"
+                />
+            </div>
+        </div>
 
         @if ($this->cuentas['pendientes']->isEmpty())
             <p class="mt-4 text-xs text-on-surface-variant">No hay cuentas pendientes.</p>
@@ -248,10 +272,16 @@ new class () extends Component {
                                     <p class="text-[10px] text-on-surface-variant uppercase tracking-wider">Saldo</p>
                                     <p class="text-base font-black text-primary">${{ number_format((float) $cuenta->saldo_pendiente, 0, ',', '.') }}</p>
                                 </div>
-                                <button wire:click="abrirPago({{ $cuenta->id }})" class="rounded-xl bg-secondary px-3 py-2 text-xs font-bold text-white inline-flex items-center gap-1">
-                                    <span class="material-symbols-outlined text-[16px]">payments</span>
-                                    Abonar
-                                </button>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" wire:click="abrirPago({{ $cuenta->id }}, true)" class="min-h-[40px] rounded-xl bg-primary/15 border border-primary/30 px-3 py-2 text-xs font-black text-primary hover:bg-primary/25 inline-flex items-center gap-1 cursor-pointer">
+                                        <span class="material-symbols-outlined text-[16px]">done_all</span>
+                                        Saldar 100%
+                                    </button>
+                                    <button type="button" wire:click="abrirPago({{ $cuenta->id }})" class="min-h-[40px] rounded-xl bg-secondary px-3 py-2 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer">
+                                        <span class="material-symbols-outlined text-[16px]">payments</span>
+                                        Abonar
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>

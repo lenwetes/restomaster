@@ -592,7 +592,7 @@ class extends Component
                     KDS Live Sync Activo
                 </span>
                 <span class="text-xs text-on-surface-variant font-medium">
-                    Res. DIAN 18764022 · Sede Poblado MDE-01
+                    {{ Auth::user()?->sucursal?->nombre ?? 'Sede Principal' }}
                 </span>
             </div>
             <h1 class="text-2xl lg:text-3xl font-extrabold text-on-surface tracking-tight">
@@ -606,23 +606,32 @@ class extends Component
         <!-- Action Buttons -->
         <div class="flex items-center gap-2 flex-wrap self-start lg:self-center">
             @if(Auth::user()?->role?->slug === 'cajero')
-                <div class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 text-xs font-bold shadow-xs">
-                    <span class="material-symbols-outlined text-[18px] text-amber-700">lock</span>
+                <div class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-bold shadow-xs">
+                    <span class="material-symbols-outlined text-[18px] text-amber-400">lock</span>
                     <span>Modo Consulta (Solo Lectura)</span>
                 </div>
             @endif
-            <button wire:click="abrirModalAjuste({{ $selectedInsumoId ?? 1 }})"
-                    class="h-11 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest text-on-surface font-semibold text-sm flex items-center gap-2 transition-all active:scale-95 shadow-sm">
+            <button type="button"
+                    wire:click="{{ $selectedInsumoId ? 'abrirModalAjuste('.$selectedInsumoId.')' : '' }}"
+                    @disabled(! $selectedInsumoId)
+                    title="{{ $selectedInsumoId ? 'Ajustar stock del insumo seleccionado' : 'Selecciona primero un insumo en la tabla' }}"
+                    class="h-11 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest text-on-surface font-semibold text-sm flex items-center gap-2 transition-all active:scale-95 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed">
                 <span class="material-symbols-outlined text-[18px] text-primary">rule</span>
                 <span>Ajuste Rápido</span>
             </button>
-            <button wire:click="abrirModalMerma({{ $selectedInsumoId ?? 1 }})"
-                    class="h-11 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest text-on-surface font-semibold text-sm flex items-center gap-2 transition-all active:scale-95 shadow-sm">
+            <button type="button"
+                    wire:click="{{ $selectedInsumoId ? 'abrirModalMerma('.$selectedInsumoId.')' : '' }}"
+                    @disabled(! $selectedInsumoId)
+                    title="{{ $selectedInsumoId ? 'Registrar merma del insumo seleccionado' : 'Selecciona primero un insumo en la tabla' }}"
+                    class="h-11 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest text-on-surface font-semibold text-sm flex items-center gap-2 transition-all active:scale-95 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed">
                 <span class="material-symbols-outlined text-[18px] text-error">delete_sweep</span>
                 <span>Registrar Merma</span>
             </button>
-            <button wire:click="abrirModalCompra({{ $selectedInsumoId ?? 1 }})"
-                    class="h-11 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest text-on-surface font-semibold text-sm flex items-center gap-2 transition-all active:scale-95 shadow-sm">
+            <button type="button"
+                    wire:click="{{ $selectedInsumoId ? 'abrirModalCompra('.$selectedInsumoId.')' : '' }}"
+                    @disabled(! $selectedInsumoId)
+                    title="{{ $selectedInsumoId ? 'Registrar factura de compra del insumo seleccionado' : 'Selecciona primero un insumo en la tabla' }}"
+                    class="h-11 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest text-on-surface font-semibold text-sm flex items-center gap-2 transition-all active:scale-95 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed">
                 <span class="material-symbols-outlined text-[18px] text-secondary">receipt</span>
                 <span>Factura Proveedor</span>
             </button>

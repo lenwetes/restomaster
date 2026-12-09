@@ -6,6 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Cliente;
 use App\Models\EncuestaEnvio;
 use App\Models\Reserva;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -42,12 +46,22 @@ class PerfilClienteController extends Controller
             ->take(10)
             ->get();
 
+        $qrSvgDataUri = null;
+        try {
+            $renderer = new ImageRenderer(new RendererStyle(160, 1), new SvgImageBackEnd);
+            $writer = new Writer($renderer);
+            $qrSvgDataUri = 'data:image/svg+xml;base64,'.base64_encode($writer->writeString('CLIENTE-'.$cliente->id));
+        } catch (\Throwable) {
+            $qrSvgDataUri = null;
+        }
+
         return view('cliente.perfil', compact(
             'cliente',
             'pedidosRecientes',
             'reservasRecientes',
             'encuestasPendientes',
-            'movimientosPuntos'
+            'movimientosPuntos',
+            'qrSvgDataUri'
         ));
     }
 }

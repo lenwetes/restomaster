@@ -100,12 +100,26 @@
             <div class="rounded-3xl bg-slate-900/80 border border-white/10 p-6 flex flex-col items-center justify-center text-center shadow-xl">
                 <span class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Tu ID de Cliente</span>
                 <div class="bg-white p-3 rounded-2xl shadow-inner mb-3">
-                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=CLIENTE-{{ $cliente->id }}"
-                         alt="QR de Cliente"
-                         class="w-32 h-32 rounded-lg" />
+                    @if (! empty($qrSvgDataUri))
+                        <img src="{{ $qrSvgDataUri }}"
+                             alt="QR de Cliente #{{ $cliente->id }}"
+                             class="w-32 h-32 rounded-lg" />
+                    @else
+                        <div class="w-32 h-32 flex items-center justify-center text-slate-900 font-mono text-xs font-black">
+                            #CLI-{{ str_pad($cliente->id, 5, '0', STR_PAD_LEFT) }}
+                        </div>
+                    @endif
                 </div>
                 <span class="font-mono text-xs font-bold text-slate-300">#CLI-{{ str_pad($cliente->id, 5, '0', STR_PAD_LEFT) }}</span>
                 <p class="text-[11px] text-slate-400 mt-1">Muéstralo al cajero para sumar puntos en tu comanda.</p>
+                <div class="mt-4 flex flex-wrap justify-center gap-2 w-full">
+                    <a href="{{ route('delivery.publico') }}" class="flex-1 min-w-[110px] py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-colors">
+                        Pedir Delivery
+                    </a>
+                    <a href="{{ route('reservas.publico') }}" class="flex-1 min-w-[110px] py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors">
+                        Reservar Mesa
+                    </a>
+                </div>
             </div>
         </div>
 
