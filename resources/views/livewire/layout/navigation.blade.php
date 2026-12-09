@@ -131,16 +131,17 @@ new class () extends Component {
             </div>
 
             @if(Auth::check() && (Auth::user()->isAdmin() || Auth::user()->isGerente()))
-                <!-- Acceso rápido Copiloto Ejecutivo IA -->
+                <!-- Acceso rápido minimalista Copiloto Ejecutivo IA / Command Palette (Ctrl+K) -->
                 <button 
                     @click="$dispatch('abrir-copiloto-admin')" 
                     type="button"
-                    title="Abrir Copiloto Ejecutivo IA (Ctrl+K)"
-                    class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500/15 via-rose-500/15 to-amber-500/10 hover:from-amber-500/25 hover:to-rose-500/20 text-on-surface border border-amber-500/30 transition-all cursor-pointer shadow-xs group"
+                    title="Abrir Copiloto Ejecutivo IA y Command Palette (Ctrl+K)"
+                    aria-label="Abrir Copiloto IA"
+                    class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500/15 via-rose-500/15 to-amber-500/10 hover:from-amber-500/25 hover:to-rose-500/20 text-on-surface border border-amber-500/30 transition-all cursor-pointer shadow-xs group"
                 >
                     <span class="material-symbols-outlined text-[18px] text-amber-500 group-hover:rotate-12 transition-transform">smart_toy</span>
-                    <span class="text-xs font-bold">Copiloto IA</span>
-                    <kbd class="text-[9px] font-mono px-1 py-0.2 rounded bg-surface-container-highest text-on-surface-variant border border-surface-container-high">Ctrl+K</kbd>
+                    <span class="hidden sm:inline text-xs font-bold">Copiloto IA</span>
+                    <kbd class="hidden md:inline text-[9px] font-mono px-1 py-0.2 rounded bg-surface-container-highest text-on-surface-variant border border-surface-container-high">Ctrl+K</kbd>
                 </button>
             @endif
 

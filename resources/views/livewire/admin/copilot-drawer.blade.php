@@ -216,20 +216,7 @@ new class () extends Component {
     "
     class="relative z-[90]"
 >
-    <!-- Floating Launcher Trigger Button (Desktop & Mobile, bottom-right) -->
-    <!-- Se oculta al bajar scroll o con el panel abierto para no tapar el contenido -->
-    <button 
-        @click="abierto = true; scrollToBottom();"
-        type="button"
-        title="Copiloto Ejecutivo IA (Ctrl+K)"
-        :class="{ 'translate-y-24 opacity-0 pointer-events-none': !fabVisible || abierto }"
-        class="fixed bottom-6 right-6 z-40 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-gradient-to-r from-amber-600 via-amber-500 to-rose-600 text-white font-bold text-sm shadow-[0_8px_30px_rgba(217,119,6,0.4)] hover:shadow-[0_12px_40px_rgba(217,119,6,0.6)] hover:scale-105 active:scale-95 transition-all duration-200 border border-amber-300/30 group"
-    >
-        <span class="material-symbols-outlined text-[22px] group-hover:rotate-12 transition-transform duration-300">smart_toy</span>
-        <span class="hidden sm:inline tracking-wide font-extrabold">Copiloto IA</span>
-        <kbd class="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-black/30 rounded border border-white/20 text-amber-100">Ctrl+K</kbd>
-        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-    </button>
+    <!-- Lanzador principal integrado de forma minimalista en el navbar superior (Ctrl+K) para no tapar botones en POS/Caja -->
 
     <!-- Modal Backdrop -->
     <div 

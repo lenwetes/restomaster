@@ -1254,14 +1254,25 @@ new class extends Component
                         </button>
                     @elseif($mesa->estado === 'ocupada')
                         @if($comandaEnCaja)
-                            <a 
-                                href="{{ route('pos', ['mesa_id' => $mesa->id]) }}" 
-                                wire:navigate
-                                class="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-500/50 text-xs font-black text-amber-900 dark:text-amber-200 hover:bg-amber-500/30 transition-all active:scale-95 shadow-xs animate-pulse"
-                            >
-                                <span class="material-symbols-outlined text-[18px] text-amber-500 animate-spin">hourglass_top</span>
-                                <span>⏳ Cobro en Caja (Ver)</span>
-                            </a>
+                            @if(in_array(Auth::user()?->role?->slug, ['admin', 'gerente', 'cajero'], true) && $pedidoActivo)
+                                <a 
+                                    href="{{ route('caja', ['cobro_id' => $pedidoActivo->id]) }}" 
+                                    wire:navigate
+                                    class="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/50 text-xs font-black text-emerald-300 hover:bg-emerald-500/30 transition-all active:scale-95 shadow-xs"
+                                >
+                                    <span class="material-symbols-outlined text-[18px] text-emerald-400">point_of_sale</span>
+                                    <span>💳 Cobrar en Caja</span>
+                                </a>
+                            @else
+                                <a 
+                                    href="{{ route('pos', ['mesa_id' => $mesa->id]) }}" 
+                                    wire:navigate
+                                    class="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-500/50 text-xs font-black text-amber-300 hover:bg-amber-500/30 transition-all active:scale-95 shadow-xs"
+                                >
+                                    <span class="material-symbols-outlined text-[18px] text-amber-400 animate-spin">hourglass_top</span>
+                                    <span>⏳ Cobro en Caja (Ver)</span>
+                                </a>
+                            @endif
                         @elseif($comandaListaServir)
                             <a 
                                 href="{{ route('pos', ['mesa_id' => $mesa->id]) }}" 

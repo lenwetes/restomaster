@@ -869,9 +869,20 @@
                                 </div>
                             </div>
                             <div class="shrink-0 text-right">
-                                <span class="text-[10px] font-mono font-black text-amber-300 bg-black/40 px-2 py-1 rounded-md border border-amber-500/30">
-                                    Turno en Caja
-                                </span>
+                                @if(in_array(Auth::user()?->role?->slug, ['admin', 'gerente', 'cajero'], true))
+                                    <button
+                                        type="button"
+                                        @click="$dispatch('abrir-modal-cobro-unificado', { pedidoId: {{ $pedidoActivoHeader->id }} })"
+                                        class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#120d0b] text-[11px] font-black shadow-md active:scale-95 transition cursor-pointer inline-flex items-center gap-1"
+                                    >
+                                        <span class="material-symbols-outlined text-[15px]">payments</span>
+                                        <span>Cobrar Ahora</span>
+                                    </button>
+                                @else
+                                    <span class="text-[10px] font-mono font-black text-amber-300 bg-black/40 px-2 py-1 rounded-md border border-amber-500/30">
+                                        Turno en Caja
+                                    </span>
+                                @endif
                             </div>
                         </div>
                     @endif
@@ -1096,6 +1107,16 @@
                                         <span>📲 Solicitar cobro a Caja</span>
                                     </button>
                                 @endif
+                            @elseif($this->cobroEnviadoACaja() && $pedidoActivoHeader)
+                            <button
+                                type="button"
+                                @click="$dispatch('abrir-modal-cobro-unificado', { pedidoId: {{ $pedidoActivoHeader->id }} })"
+                                class="h-11 rounded-xl bg-gradient-to-r from-[#10b981] to-[#059669] hover:brightness-110 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/25 active:scale-95 transition cursor-pointer"
+                                title="Procesar cobro de esta comanda ahora"
+                            >
+                                <span class="material-symbols-outlined text-[18px]">point_of_sale</span>
+                                <span>💳 Cobrar ${{ number_format((float) $pedidoActivoHeader->total, 0, ',', '.') }}</span>
+                            </button>
                             @else
                             <button
                                 wire:click="abrirModalCobro"
