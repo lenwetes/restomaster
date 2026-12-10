@@ -166,21 +166,35 @@ new class extends Component
             'nuevo.telefono' => 'nullable|string|max:20',
             'nuevo.email' => 'nullable|email',
             'nuevo.tier' => 'required|in:ocasional,frecuente,vip,regular,gold,black',
-            'nuevo.acepta_tratamiento_datos' => 'nullable|boolean',
-            'nuevo.autoriza_whatsapp' => 'nullable|boolean',
-            'nuevo.autoriza_email' => 'nullable|boolean',
         ]);
 
-        if (! empty($this->nuevo['acepta_tratamiento_datos'])) {
-            $this->nuevo['fecha_autorizacion_datos'] = now();
-            $this->nuevo['canal_autorizacion_datos'] = 'crm_admin';
-        }
+        // Ley 1581 de 2012: el personal nunca marca autorización en nombre del cliente.
+        // El cliente siempre inicia pendiente hasta que acepte desde su WhatsApp.
+        $datosCrear = array_merge($this->nuevo, [
+            'acepta_tratamiento_datos' => false,
+            'autoriza_whatsapp' => false,
+            'autoriza_email' => false,
+            'canal_autorizacion_datos' => null,
+        ]);
 
         try {
-            $cliente = app(ClienteService::class)->crear($this->nuevo);
+            $cliente = app(ClienteService::class)->crear($datosCrear);
             $this->clienteSeleccionadoId = $cliente->id;
             $this->mostrarModalNuevo = false;
-            $this->dispatch('notificacion', ['mensaje' => 'Cliente registrado exitosamente.', 'tipo' => 'success']);
+
+            $mensajeExito = 'Cliente registrado exitosamente.';
+            if (! empty($cliente->telefono)) {
+                $envio = app(\App\Services\HabeasDataService::class)->enviarSolicitudWhatsApp(
+                    $cliente,
+                    Auth::user()?->sucursal_id,
+                    Auth::user()
+                );
+                if ($envio['enviado']) {
+                    $mensajeExito = 'Cliente registrado. Se envió la solicitud de autorización Habeas Data a su WhatsApp.';
+                }
+            }
+
+            $this->dispatch('notificacion', ['mensaje' => $mensajeExito, 'tipo' => 'success']);
         } catch (\Exception $e) {
             $this->addError('nuevo.telefono', $e->getMessage());
         }
@@ -219,23 +233,55 @@ new class extends Component
             'edicion.telefono' => 'nullable|string|max:20',
             'edicion.email' => 'nullable|email',
             'edicion.tier' => 'required|in:ocasional,frecuente,vip,regular,gold,black',
-            'edicion.acepta_tratamiento_datos' => 'nullable|boolean',
-            'edicion.autoriza_whatsapp' => 'nullable|boolean',
-            'edicion.autoriza_email' => 'nullable|boolean',
         ]);
 
-        if (! empty($this->edicion['acepta_tratamiento_datos']) && ! $cliente->acepta_tratamiento_datos) {
-            $this->edicion['fecha_autorizacion_datos'] = now();
-            $this->edicion['canal_autorizacion_datos'] = 'crm_admin';
-        }
+        // Preservar los flags de consentimiento: solo el propio cliente puede modificarlos.
+        $datosEditar = array_diff_key($this->edicion, array_flip([
+            'acepta_tratamiento_datos',
+            'autoriza_whatsapp',
+            'autoriza_email',
+            'fecha_autorizacion_datos',
+            'canal_autorizacion_datos',
+        ]));
+        $telefonoAntes = $cliente->telefono;
 
         try {
-            app(ClienteService::class)->actualizar($cliente, $this->edicion);
+            $clienteActualizado = app(ClienteService::class)->actualizar($cliente, $datosEditar);
             $this->mostrarModalEditar = false;
-            $this->dispatch('notificacion', ['mensaje' => 'Cliente actualizado.', 'tipo' => 'success']);
+
+            $mensaje = 'Cliente actualizado.';
+            if (empty($telefonoAntes) && ! empty($clienteActualizado->telefono) && ! $clienteActualizado->acepta_tratamiento_datos) {
+                $envio = app(\App\Services\HabeasDataService::class)->enviarSolicitudWhatsApp(
+                    $clienteActualizado,
+                    Auth::user()?->sucursal_id,
+                    Auth::user()
+                );
+                if ($envio['enviado']) {
+                    $mensaje = 'Cliente actualizado y solicitud Habeas Data enviada a su WhatsApp.';
+                }
+            }
+
+            $this->dispatch('notificacion', ['mensaje' => $mensaje, 'tipo' => 'success']);
         } catch (\Exception $e) {
             $this->addError('edicion.telefono', $e->getMessage());
         }
+    }
+
+    public function enviarSolicitudHabeasData(int $clienteId): void
+    {
+        $cliente = Cliente::findOrFail($clienteId);
+        $this->authorize('update', $cliente);
+
+        $res = app(\App\Services\HabeasDataService::class)->enviarSolicitudWhatsApp(
+            $cliente,
+            Auth::user()?->sucursal_id,
+            Auth::user()
+        );
+
+        $this->dispatch('notificacion', [
+            'mensaje' => $res['mensaje'],
+            'tipo' => $res['enviado'] ? 'success' : 'warning',
+        ]);
     }
 
     public function abrirModalPuntos(): void
@@ -1314,25 +1360,16 @@ new class extends Component
                         </div>
                     </div>
 
-                    <!-- Habeas Data / Tratamiento de Datos (Ley 1581) -->
-                    <div class="pt-2 border-t border-outline-variant/15 space-y-2">
-                        <span class="text-xs font-bold text-on-surface flex items-center gap-1">
-                            <span class="material-symbols-outlined text-[16px] text-primary">verified_user</span>
-                            Consentimiento Habeas Data (Ley 1581)
-                        </span>
-                        <label class="flex items-start gap-2 cursor-pointer">
-                            <input type="checkbox" wire:model="nuevo.acepta_tratamiento_datos" class="mt-0.5 rounded border-outline-variant text-primary focus:ring-primary h-4 w-4" />
-                            <span class="text-[11px] text-on-surface font-semibold">Autoriza tratamiento de datos personales</span>
-                        </label>
-                        <div class="pl-6 space-y-1">
-                            <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox" wire:model="nuevo.autoriza_whatsapp" class="rounded border-outline-variant text-primary focus:ring-primary h-4 w-4" />
-                                <span class="text-[10px] text-on-surface-variant">Promociones y pedidos vía WhatsApp</span>
-                            </label>
-                            <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox" wire:model="nuevo.autoriza_email" class="rounded border-outline-variant text-primary focus:ring-primary h-4 w-4" />
-                                <span class="text-[10px] text-on-surface-variant">Facturación electrónica y promociones vía Email</span>
-                            </label>
+                    <!-- Aviso Legal Habeas Data (Ley 1581 — Consentimiento exclusivo del cliente vía WhatsApp) -->
+                    <div class="pt-2 border-t border-outline-variant/15">
+                        <div class="rounded-xl bg-surface-container-low border border-outline-variant/20 p-3 text-[11px] text-on-surface-variant space-y-1">
+                            <span class="font-bold text-on-surface flex items-center gap-1">
+                                <span class="material-symbols-outlined text-[15px] text-primary">chat</span>
+                                Autorización Habeas Data vía WhatsApp
+                            </span>
+                            <p class="leading-relaxed">
+                                Al guardar con número de WhatsApp, RestoMaster enviará automáticamente una solicitud para que <strong>el cliente</strong> acepte los términos (Ley 1581 de 2012) desde su celular.
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -1391,26 +1428,31 @@ new class extends Component
                         <input type="text" wire:model="edicion.preferencias" class="mt-1 w-full rounded-xl border border-outline-variant/30 bg-surface-container-low p-2 text-xs text-on-surface" />
                     </div>
 
-                    <!-- Habeas Data / Tratamiento de Datos (Ley 1581) -->
+                    <!-- Estado de Consentimiento Habeas Data (Solo lectura — autorizado por el cliente) -->
                     <div class="pt-2 border-t border-outline-variant/15 space-y-2">
                         <span class="text-xs font-bold text-on-surface flex items-center gap-1">
                             <span class="material-symbols-outlined text-[16px] text-primary">verified_user</span>
-                            Consentimiento Habeas Data (Ley 1581)
+                            Estado Habeas Data (Ley 1581)
                         </span>
-                        <label class="flex items-start gap-2 cursor-pointer">
-                            <input type="checkbox" wire:model="edicion.acepta_tratamiento_datos" class="mt-0.5 rounded border-outline-variant text-primary focus:ring-primary h-4 w-4" />
-                            <span class="text-[11px] text-on-surface font-semibold">Autoriza tratamiento de datos personales</span>
-                        </label>
-                        <div class="pl-6 space-y-1">
-                            <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox" wire:model="edicion.autoriza_whatsapp" class="rounded border-outline-variant text-primary focus:ring-primary h-4 w-4" />
-                                <span class="text-[10px] text-on-surface-variant">Promociones y pedidos vía WhatsApp</span>
-                            </label>
-                            <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox" wire:model="edicion.autoriza_email" class="rounded border-outline-variant text-primary focus:ring-primary h-4 w-4" />
-                                <span class="text-[10px] text-on-surface-variant">Facturación electrónica y promociones vía Email</span>
-                            </label>
-                        </div>
+                        @if(! empty($edicion['acepta_tratamiento_datos']))
+                            <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-2.5 text-[11px] text-emerald-400 font-semibold flex items-center gap-1.5">
+                                <span class="material-symbols-outlined text-[16px]">check_circle</span>
+                                Autorizado directamente por el cliente.
+                            </div>
+                        @else
+                            <div class="rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 text-[11px] text-amber-300 flex items-center justify-between gap-2">
+                                <span>Pendiente de aceptación por el cliente.</span>
+                                @if(! empty($edicion['telefono']) && $clienteSeleccionadoId)
+                                    <button
+                                        type="button"
+                                        wire:click="enviarSolicitudHabeasData({{ $clienteSeleccionadoId }})"
+                                        class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-bold text-[10px] whitespace-nowrap cursor-pointer"
+                                    >
+                                        Enviar por WhatsApp
+                                    </button>
+                                @endif
+                            </div>
+                        @endif
                     </div>
                 </div>
 

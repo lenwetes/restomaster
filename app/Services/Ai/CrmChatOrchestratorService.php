@@ -7,6 +7,7 @@ use App\Models\CrmConfiguracion;
 use App\Models\CrmConversacion;
 use App\Models\CrmMensaje;
 use App\Services\CrmWhatsAppService;
+use App\Services\HabeasDataService;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -93,6 +94,46 @@ class CrmChatOrchestratorService
             'ultimo_mensaje_at' => now(),
             'no_leidos_staff' => $conversacion->no_leidos_staff + 1,
         ]);
+
+        // 1b. Procesar respuesta directa de autorización Habeas Data vía WhatsApp (ACEPTO / NO ACEPTO)
+        if ($conversacion->canal === 'whatsapp' && $conversacion->cliente_id) {
+            $textoNorm = Str::lower(trim($texto));
+            $cliente = Cliente::find($conversacion->cliente_id);
+
+            if ($cliente && preg_match('/^(?:acepto|s[ií]\s+acepto|autorizo|s[ií]\s+autorizo)$/iu', $textoNorm) === 1) {
+                app(HabeasDataService::class)->registrarDecisionCliente(
+                    cliente: $cliente,
+                    aceptaDatos: true,
+                    autorizaWhatsapp: true,
+                    autorizaEmail: ! empty($cliente->email),
+                    canal: 'whatsapp_reply',
+                );
+                $this->despacharRespuestaBot(
+                    $conversacion,
+                    "¡Gracias {$cliente->nombre}! ✅ Tu autorización de Habeas Data (Ley 1581 de 2012) quedó registrada correctamente. Ya puedes acumular puntos de fidelidad y recibir novedades por este canal.",
+                    ['motivo' => 'habeas_data_aceptado']
+                );
+
+                return $mensajeCliente;
+            }
+
+            if ($cliente && preg_match('/^(?:no\s+acepto|no\s+autorizo|rechazo)$/iu', $textoNorm) === 1) {
+                app(HabeasDataService::class)->registrarDecisionCliente(
+                    cliente: $cliente,
+                    aceptaDatos: false,
+                    autorizaWhatsapp: false,
+                    autorizaEmail: false,
+                    canal: 'whatsapp_reply',
+                );
+                $this->despacharRespuestaBot(
+                    $conversacion,
+                    'Entendido. Hemos registrado que no autorizas el envío de mensajes comerciales ni promociones. Respetamos tu privacidad.',
+                    ['motivo' => 'habeas_data_rechazado']
+                );
+
+                return $mensajeCliente;
+            }
+        }
 
         // 2. Si el chat está en modo humano, la IA no interviene
         if ($conversacion->modo_atencion === 'humano') {

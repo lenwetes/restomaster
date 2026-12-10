@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Cliente\AuthClienteController;
+use App\Http\Controllers\Cliente\HabeasDataController;
 use App\Http\Controllers\Cliente\PerfilClienteController;
 use App\Http\Controllers\Cliente\RegistroVipPublicoController;
 use App\Http\Controllers\CrmWebhookController;
@@ -152,5 +153,13 @@ Route::get('encuesta/{token}', [EncuestaPublicaController::class, 'mostrar'])->n
 // Registro y Activación Pública del Club VIP
 Route::get('vip/registro/{token}', [RegistroVipPublicoController::class, 'mostrar'])->name('vip.registro');
 Route::post('vip/registro/{token}', [RegistroVipPublicoController::class, 'procesar'])->middleware('throttle:10,1')->name('vip.registro.guardar');
+
+// Autorización directa de Habeas Data por el cliente (Ley 1581 de 2012 - enlace firmado)
+Route::get('autorizacion-datos/{cliente}', [HabeasDataController::class, 'mostrar'])
+    ->middleware('signed')
+    ->name('cliente.habeas-data.mostrar');
+Route::post('autorizacion-datos/{cliente}', [HabeasDataController::class, 'guardar'])
+    ->middleware(['signed', 'throttle:20,1'])
+    ->name('cliente.habeas-data.guardar');
 
 require __DIR__.'/auth.php';

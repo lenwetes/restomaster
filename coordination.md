@@ -6,6 +6,21 @@
 ---
 
 ## Última Actualización
+2026-12-10 | Antigravity | 🛡️ **CORRECCIÓN LEGAL HABEAS DATA (LEY 1581 DE 2012) — DOUBLE OPT-IN VÍA WHATSAPP DEL CLIENTE:**
+- **1. Servicio y Página Pública Firmada:**
+  - `app/Services/HabeasDataService.php`: genera enlaces firmados temporales (7 días), envía solicitud automática al WhatsApp del cliente (`CrmWhatsAppService`) y registra su decisión directa con IP, canal y auditoría inmutable (`AuditoriaService`).
+  - `app/Http/Controllers/Cliente/HabeasDataController.php`, `resources/views/cliente/habeas-data-consentimiento.blade.php` y rutas firmadas `/autorizacion-datos/{cliente}` en `routes/web.php`: el propio cliente revisa la política y acepta/rechaza permisos granulares desde su celular.
+- **2. Eliminación de Casillas Internas en POS y Módulo de Clientes:**
+  - `resources/views/livewire/pos/partials/modal-habeas-data.blade.php` y `app/Livewire/Concerns/ManejaClientePos.php`: eliminadas las casillas de aceptación del staff y la validación `habeasAcepta => accepted`; al guardar con WhatsApp el cliente inicia en estado pendiente y recibe automáticamente la solicitud por WhatsApp.
+  - `resources/views/livewire/clientes/index.blade.php`: eliminadas las casillas de los modales Nuevo/Editar, agregado panel de estado de solo lectura + botón **"Enviar por WhatsApp"** (`enviarSolicitudHabeasData`).
+- **3. Respuesta directa en WhatsApp:**
+  - `app/Services/Ai/CrmChatOrchestratorService.php`: intercepta respuestas `ACEPTO` / `NO ACEPTO` del cliente en WhatsApp y actualiza su consentimiento automáticamente.
+- **4. Verificación:**
+  - `tests/Feature/HabeasDataWhatsAppOptInTest.php`, `Laravel Pint`, `PHPStan` (nivel 5) y `npm run build`.
+
+---
+
+## Actualización previa
 2026-12-10 | Antigravity | 🤖 **SUPER ASISTENTE OPERATIVO IA PARA EL ADMINISTRADOR (FASES 1–3):**
 - **1. Arquitectura Modular y Seguridad (OWASP LLM Top 10 2025):**
   - `app/Services/Ai/AdminTools/Contracts/AdminAiToolInterface.php`: contrato unificado para herramientas operativas con esquema Gemini, definición de campos editables, extracción multi-turno y ejecución sobre servicios de dominio.

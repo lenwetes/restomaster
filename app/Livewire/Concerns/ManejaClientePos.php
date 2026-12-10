@@ -6,6 +6,7 @@ use App\Models\Cliente;
 use App\Models\Pedido;
 use App\Services\ClienteService;
 use App\Services\FidelizacionService;
+use App\Services\HabeasDataService;
 
 /**
  * Trait para la gestión de clientes, fidelización y Habeas Data en el POS.
@@ -134,14 +135,12 @@ trait ManejaClientePos
     {
         $this->validate([
             'habeasNombre' => 'required|string|min:3|max:100',
-            'habeasAcepta' => 'accepted',
             'habeasTelefono' => 'nullable|string|max:20',
             'habeasEmail' => 'nullable|email|max:100',
             'habeasDireccion' => 'nullable|string|max:255',
         ], [
             'habeasNombre.required' => 'El nombre del cliente es obligatorio.',
             'habeasNombre.min' => 'El nombre debe tener al menos 3 letras.',
-            'habeasAcepta.accepted' => 'Debe aceptar la política de tratamiento de datos personales (Habeas Data).',
             'habeasEmail.email' => 'Ingrese un correo electrónico válido.',
         ]);
 
@@ -157,23 +156,53 @@ trait ManejaClientePos
             $this->nombreCliente = $cliente->nombre;
         }
 
-        $clienteService->registrarConsentimientoHabeasData($cliente, [
+        // Actualizar datos de contacto SIN marcar consentimiento en nombre del cliente.
+        // El consentimiento solo se activa cuando el propio cliente acepta desde su WhatsApp.
+        $datosContacto = [
+            'nombre' => trim($this->habeasNombre),
             'telefono' => $this->habeasTelefono ?: null,
             'email' => $this->habeasEmail ?: null,
-            'direccion' => $this->habeasDireccion ?: null,
-            'acepta_tratamiento_datos' => $this->habeasAcepta,
-            'canal_autorizacion_datos' => 'pos_terminal',
-            'autoriza_whatsapp' => $this->habeasWhatsapp,
-            'autoriza_email' => $this->habeasEmailPromos,
-        ]);
+        ];
+        if (! $cliente->acepta_tratamiento_datos) {
+            $datosContacto['acepta_tratamiento_datos'] = false;
+            $datosContacto['autoriza_whatsapp'] = false;
+            $datosContacto['autoriza_email'] = false;
+        }
 
-        $this->telefonoCliente = $cliente->fresh()->telefono ?? '';
+        $clienteService->actualizar($cliente, $datosContacto);
+
         if (! empty($this->habeasDireccion)) {
+            $cliente->direcciones()->updateOrCreate(
+                ['es_predeterminada' => true],
+                [
+                    'etiqueta' => 'Principal',
+                    'direccion' => trim($this->habeasDireccion),
+                    'telefono_contacto' => $this->habeasTelefono ?: $cliente->telefono,
+                ]
+            );
             $this->direccionDelivery = $this->habeasDireccion;
         }
 
+        $cliente = $cliente->fresh();
+        $this->telefonoCliente = $cliente->telefono ?? '';
         $this->mostrarModalHabeasData = false;
-        session()->flash('notificacion', "¡Cliente {$cliente->nombre} registrado y autorizado con éxito!");
+
+        // Si el cliente tiene WhatsApp y aún no autorizó Habeas Data, enviarle solicitud directa
+        if (! empty($cliente->telefono) && ! $cliente->acepta_tratamiento_datos) {
+            $envio = app(HabeasDataService::class)->enviarSolicitudWhatsApp(
+                $cliente,
+                auth()->user()?->sucursal_id,
+                auth()->user()
+            );
+
+            if ($envio['enviado']) {
+                session()->flash('notificacion', "Cliente {$cliente->nombre} registrado. Se envió la solicitud de autorización Habeas Data a su WhatsApp.");
+
+                return;
+            }
+        }
+
+        session()->flash('notificacion', "Datos de contacto de {$cliente->nombre} guardados correctamente.");
     }
 
     public function canjearPuntos(int $puntos): void
