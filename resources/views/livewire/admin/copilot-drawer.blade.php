@@ -16,28 +16,47 @@ new class () extends Component {
 
     public array $mensajes = [];
 
+    /** @var array<string, array<string, mixed>> */
+    public array $borradoresEdicion = [];
+
+    /** @var array<string, mixed> */
+    public array $perfilRol = [];
+
     public function mount(): void
     {
+        $this->perfilRol = app('App\Services\Ai\AdminAiCopilotService')->perfilRolCopiloto(Auth::user());
         $this->inicializarMensajes();
     }
 
     protected function inicializarMensajes(): void
     {
+        $usuario = Auth::user();
+        $esAdmin = $usuario?->isAdmin() ?? false;
+        $sugerencias = [
+            '🍽️ Agregar nuevo plato al menú',
+            '📦 Crear nuevo insumo',
+            '🪑 Crear nueva mesa',
+            '🚚 Registrar nuevo proveedor',
+        ];
+        if ($esAdmin) {
+            $sugerencias[] = '👤 Crear nuevo usuario';
+        }
+        $sugerencias = array_merge($sugerencias, [
+            '📊 Ventas en Caja 1',
+            '⚠️ Insumos críticos',
+        ]);
+
+        $capacidadesTexto = $esAdmin
+            ? 'Como **Administrador**, tienes **Control Total** habilitado: pídeme crear platos, categorías, insumos, recetas, mesas, proveedores o **nuevos usuarios/personal** desde 0, además de auditar ventas y finanzas en tiempo real.'
+            : 'Como **Gerente**, puedes crear y actualizar platos, categorías, insumos, recetas, mesas y proveedores directamente desde este chat, además de consultar ventas y analítica en tiempo real.';
+
         $this->mensajes = [
             [
                 'id' => 'bienvenida',
                 'emisor' => 'copiloto',
                 'tipo' => 'orientacion',
-                'texto' => '👋 **¡Hola ' . (Auth::user()?->name ? explode(' ', Auth::user()->name)[0] : 'Administrador') . "!** Soy tu **Copiloto Ejecutivo IA** de RestoMaster.\n\nTengo acceso en tiempo real a la base de datos de tu restaurante: puedo auditar ventas por caja, analizar períodos específicos (días, semanas, meses), comparar formas de pago, rankear platos estrella o diseñar estrategias de fidelización.",
-                'sugerencias' => [
-                    '📊 Ventas en Caja 1',
-                    '📅 Ventas del martes de esta semana',
-                    '📈 Gráfico de ventas semanales',
-                    '💳 Desglose efectivo vs tarjeta',
-                    '🍣 Top platos más vendidos',
-                    '👨‍🍳 Rendimiento de meseros',
-                    '⚠️ Insumos críticos',
-                ],
+                'texto' => '👋 **¡Hola '.($usuario?->name ? explode(' ', $usuario->name)[0] : 'Administrador')."!** Soy tu **Super Asistente Operativo IA** de RestoMaster.\n\n{$capacidadesTexto}",
+                'sugerencias' => $sugerencias,
                 'hora' => now()->format('H:i'),
             ],
         ];
@@ -101,14 +120,20 @@ new class () extends Component {
             @set_time_limit(120);
             @ini_set('max_execution_time', '120');
             $copilotService = app('App\Services\Ai\AdminAiCopilotService');
-            $resultado = $copilotService->procesarConsulta($mensaje, $usuario);
+            $historial = array_slice($this->mensajes, -8);
+            $resultado = $copilotService->procesarConsulta($mensaje, $usuario, $historial);
+
+            $datos = $resultado['datos'] ?? null;
+            if (is_array($datos) && ! empty($datos['draft_id']) && is_array($datos['valores'] ?? null)) {
+                $this->borradoresEdicion[(string) $datos['draft_id']] = $datos['valores'];
+            }
 
             $this->mensajes[] = [
                 'id' => uniqid('msg_ia_'),
                 'emisor' => 'copiloto',
                 'tipo' => $resultado['tipo'] ?? 'texto',
                 'texto' => $resultado['mensaje'] ?? 'He procesado tu solicitud.',
-                'datos' => $resultado['datos'] ?? null,
+                'datos' => $datos,
                 'accion_rapida' => $resultado['accion_rapida'] ?? null,
                 'hora' => now()->format('H:i'),
             ];
@@ -173,8 +198,121 @@ new class () extends Component {
         }
     }
 
+    public function confirmarBorrador(string $draftId): void
+    {
+        $usuario = Auth::user();
+        if (! $usuario || (! $usuario->isAdmin() && ! $usuario->isGerente())) {
+            return;
+        }
+
+        try {
+            $ediciones = $this->borradoresEdicion[$draftId] ?? [];
+            $copilotService = app('App\Services\Ai\AdminAiCopilotService');
+            $res = $copilotService->confirmarBorradorOperativo($usuario, $draftId, is_array($ediciones) ? $ediciones : []);
+
+            if (! ($res['ok'] ?? false)) {
+                $this->dispatch('notificacion', [
+                    'mensaje' => (string) ($res['mensaje'] ?? 'No se pudo confirmar el borrador.'),
+                    'tipo' => 'warning',
+                ]);
+                $this->mensajes[] = [
+                    'id' => uniqid('msg_ia_'),
+                    'emisor' => 'copiloto',
+                    'tipo' => 'error',
+                    'texto' => '⚠️ '.(string) ($res['mensaje'] ?? 'No se pudo confirmar el borrador.'),
+                    'hora' => now()->format('H:i'),
+                ];
+
+                return;
+            }
+
+            unset($this->borradoresEdicion[$draftId]);
+
+            $this->dispatch('notificacion', [
+                'mensaje' => 'Operación ejecutada con éxito desde el Copiloto IA.',
+                'tipo' => 'success',
+            ]);
+
+            $this->mensajes[] = [
+                'id' => uniqid('msg_ia_'),
+                'emisor' => 'copiloto',
+                'tipo' => 'confirmacion_operativa',
+                'texto' => (string) $res['mensaje'],
+                'datos' => [
+                    'credenciales' => $res['credenciales'] ?? null,
+                    'undo' => $res['undo'] ?? null,
+                ],
+                'accion_rapida' => $res['accion_rapida'] ?? null,
+                'hora' => now()->format('H:i'),
+            ];
+        } catch (\Throwable $e) {
+            $this->dispatch('notificacion', [
+                'mensaje' => $e->getMessage(),
+                'tipo' => 'error',
+            ]);
+            $this->mensajes[] = [
+                'id' => uniqid('msg_ia_'),
+                'emisor' => 'copiloto',
+                'tipo' => 'error',
+                'texto' => '⚠️ '.$e->getMessage(),
+                'hora' => now()->format('H:i'),
+            ];
+        }
+    }
+
+    public function cancelarBorrador(string $draftId): void
+    {
+        $usuario = Auth::user();
+        if (! $usuario || (! $usuario->isAdmin() && ! $usuario->isGerente())) {
+            return;
+        }
+
+        app('App\Services\Ai\AdminAiCopilotService')->cancelarBorradorOperativo($usuario, $draftId);
+        unset($this->borradoresEdicion[$draftId]);
+
+        $this->mensajes[] = [
+            'id' => uniqid('msg_ia_'),
+            'emisor' => 'copiloto',
+            'tipo' => 'texto',
+            'texto' => '✖️ Borrador descartado. Ningún cambio fue guardado en la base de datos.',
+            'hora' => now()->format('H:i'),
+        ];
+    }
+
+    public function revertirAccion(string $undoToken): void
+    {
+        $usuario = Auth::user();
+        if (! $usuario || (! $usuario->isAdmin() && ! $usuario->isGerente())) {
+            return;
+        }
+
+        try {
+            $res = app('App\Services\Ai\AdminAiCopilotService')->revertirAccionOperativa($usuario, $undoToken);
+            $this->dispatch('notificacion', [
+                'mensaje' => strip_tags((string) $res['mensaje']),
+                'tipo' => ($res['ok'] ?? false) ? 'info' : 'warning',
+            ]);
+            $this->mensajes[] = [
+                'id' => uniqid('msg_ia_'),
+                'emisor' => 'copiloto',
+                'tipo' => ($res['ok'] ?? false) ? 'confirmacion' : 'error',
+                'texto' => (string) $res['mensaje'],
+                'hora' => now()->format('H:i'),
+            ];
+        } catch (\Throwable $e) {
+            $this->dispatch('notificacion', [
+                'mensaje' => $e->getMessage(),
+                'tipo' => 'error',
+            ]);
+        }
+    }
+
     public function reiniciarChat(): void
     {
+        if (Auth::check()) {
+            app('App\Services\Ai\AdminAiCopilotService')->cancelarBorradorOperativo(Auth::user());
+        }
+        $this->borradoresEdicion = [];
         $this->inicializarMensajes();
         $this->dispatch('notificacion', [
             'mensaje' => 'Conversación con el Copiloto reiniciada.',
@@ -251,11 +389,18 @@ new class () extends Component {
                     <span class="material-symbols-outlined text-[22px]">psychology</span>
                 </div>
                 <div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
                         <h2 class="text-base font-extrabold text-on-surface">Copiloto Ejecutivo IA</h2>
-                        <span class="inline-flex items-center px-2 py-0.5 text-[10px] font-black rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                            Deep Analytics
-                        </span>
+                        @if(($perfilRol['nivel'] ?? '') === 'admin')
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-rose-500/15 text-rose-500 border border-rose-500/30">
+                                <span class="material-symbols-outlined text-[12px]">verified_user</span>
+                                {{ $perfilRol['etiqueta'] }}
+                            </span>
+                        @else
+                            <span class="inline-flex items-center px-2 py-0.5 text-[10px] font-black rounded-full bg-amber-500/15 text-amber-600 border border-amber-500/30">
+                                {{ $perfilRol['etiqueta'] ?? 'Operativo' }}
+                            </span>
+                        @endif
                     </div>
                     <p class="text-xs text-on-surface-variant flex items-center gap-1.5 mt-0.5">
                         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -642,6 +787,132 @@ new class () extends Component {
                                                 </div>
                                             @endforeach
                                         </div>
+                                    </div>
+                                @endif
+
+                                <!-- Tarjeta Universal de Borrador Operativo Editable (Confirmación Humana) -->
+                                @if(in_array($msg['tipo'] ?? '', ['borrador_operativo', 'borrador_recolectando'], true) && !empty($msg['datos']['draft_id']))
+                                    @php
+                                        $draftId = $msg['datos']['draft_id'];
+                                        $draftCampos = $msg['datos']['campos'] ?? [];
+                                        $draftAlertas = $msg['datos']['alertas'] ?? [];
+                                        $esSoloAdmin = !empty($msg['datos']['solo_admin']);
+                                        $estaListo = ($msg['datos']['estado'] ?? '') === 'listo_para_confirmar';
+                                    @endphp
+                                    <div class="mt-3 p-3.5 rounded-2xl bg-surface-container-low border {{ $estaListo ? 'border-amber-500/40' : 'border-surface-container-highest' }} space-y-3">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="flex items-center gap-2">
+                                                <span class="material-symbols-outlined text-[18px] text-amber-500">{{ $msg['datos']['icono'] ?? 'bolt' }}</span>
+                                                <span class="text-xs font-extrabold text-on-surface">{{ $msg['datos']['etiqueta'] ?? 'Borrador Operativo' }}</span>
+                                            </div>
+                                            @if($esSoloAdmin)
+                                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-500/15 text-rose-500 border border-rose-500/30">
+                                                    Solo Admin
+                                                </span>
+                                            @endif
+                                        </div>
+
+                                        @if(!empty($draftAlertas))
+                                            <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 space-y-1">
+                                                @foreach($draftAlertas as $alerta)
+                                                    <div class="flex items-start gap-1.5">
+                                                        <span class="material-symbols-outlined text-[14px] shrink-0 mt-0.5">info</span>
+                                                        <span>{{ $alerta }}</span>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        @endif
+
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            @foreach($draftCampos as $campo)
+                                                @php $cKey = $campo['key']; @endphp
+                                                <div class="{{ ($campo['type'] ?? 'text') === 'text' && in_array($cKey, ['nombre', 'descripcion'], true) ? 'sm:col-span-2' : '' }}">
+                                                    <label class="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                                                        {{ $campo['label'] }}
+                                                        @if(!empty($campo['required']))<span class="text-rose-500">*</span>@endif
+                                                    </label>
+                                                    @if(($campo['type'] ?? 'text') === 'select' && !empty($campo['options']))
+                                                        <select
+                                                            wire:model="borradoresEdicion.{{ $draftId }}.{{ $cKey }}"
+                                                            class="w-full px-2.5 py-1.5 rounded-xl bg-surface-container border border-surface-container-highest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                                                        >
+                                                            <option value="">Seleccionar...</option>
+                                                            @foreach($campo['options'] as $optVal => $optLbl)
+                                                                <option value="{{ $optVal }}">{{ $optLbl }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                    @else
+                                                        <input
+                                                            type="{{ ($campo['type'] ?? 'text') === 'number' ? 'number' : (($campo['type'] ?? 'text') === 'email' ? 'email' : 'text') }}"
+                                                            @if(($campo['type'] ?? 'text') === 'number') step="any" @endif
+                                                            wire:model="borradoresEdicion.{{ $draftId }}.{{ $cKey }}"
+                                                            placeholder="{{ $campo['placeholder'] ?? '' }}"
+                                                            class="w-full px-2.5 py-1.5 rounded-xl bg-surface-container border border-surface-container-highest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                                                        />
+                                                    @endif
+                                                </div>
+                                            @endforeach
+                                        </div>
+
+                                        <div class="pt-2 border-t border-surface-container-highest flex items-center justify-end gap-2">
+                                            <button
+                                                wire:click="cancelarBorrador('{{ $draftId }}')"
+                                                type="button"
+                                                class="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-bold border border-surface-container-highest transition-colors"
+                                            >
+                                                Cancelar
+                                            </button>
+                                            <button
+                                                wire:click="confirmarBorrador('{{ $draftId }}')"
+                                                wire:loading.attr="disabled"
+                                                type="button"
+                                                class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-600 to-rose-600 text-white text-xs font-bold shadow-sm hover:brightness-110 active:scale-95 transition-all"
+                                            >
+                                                <span class="material-symbols-outlined text-[15px]">check_circle</span>
+                                                Confirmar y Ejecutar
+                                            </button>
+                                        </div>
+                                    </div>
+                                @endif
+
+                                <!-- Tarjeta de Credenciales Temporales (Solo Admin, 1 sola vez) -->
+                                @if(!empty($msg['datos']['credenciales']))
+                                    @php $cred = $msg['datos']['credenciales']; @endphp
+                                    <div
+                                        x-data="{ copiado: false }"
+                                        class="mt-3 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-2"
+                                    >
+                                        <div class="flex items-center justify-between">
+                                            <span class="text-[11px] font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1">
+                                                <span class="material-symbols-outlined text-[15px]">key</span>
+                                                Credenciales Temporales (Única vista)
+                                            </span>
+                                            <button
+                                                type="button"
+                                                @click="navigator.clipboard.writeText('Email: {{ $cred['email'] }}\nClave temporal: {{ $cred['password_temporal'] }}'); copiado = true; setTimeout(() => copiado = false, 2000)"
+                                                class="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-bold transition-colors"
+                                                x-text="copiado ? '¡Copiado!' : 'Copiar'"
+                                            ></button>
+                                        </div>
+                                        <div class="text-xs font-mono space-y-1 text-on-surface">
+                                            <div><span class="text-on-surface-variant">Rol:</span> <strong>{{ $cred['rol'] }}</strong></div>
+                                            <div><span class="text-on-surface-variant">Email:</span> <strong>{{ $cred['email'] }}</strong></div>
+                                            <div><span class="text-on-surface-variant">Clave:</span> <strong class="text-emerald-400">{{ $cred['password_temporal'] }}</strong></div>
+                                        </div>
+                                    </div>
+                                @endif
+
+                                <!-- Botón de Deshacer Seguro (5 min Soft-Undo) -->
+                                @if(!empty($msg['datos']['undo']['token']))
+                                    <div class="mt-2.5 flex justify-end">
+                                        <button
+                                            wire:click="revertirAccion('{{ $msg['datos']['undo']['token'] }}')"
+                                            type="button"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-container hover:bg-rose-500/10 text-on-surface-variant hover:text-rose-500 border border-surface-container-highest text-[11px] font-bold transition-colors"
+                                        >
+                                            <span class="material-symbols-outlined text-[14px]">undo</span>
+                                            {{ $msg['datos']['undo']['etiqueta'] ?? 'Deshacer (5 min)' }}
+                                        </button>
                                     </div>
                                 @endif
 

@@ -12,6 +12,7 @@ use App\Models\Pedido;
 use App\Models\Promocion;
 use App\Models\TurnoCaja;
 use App\Models\User;
+use App\Services\Ai\AdminTools\AdminAiToolRegistry;
 use App\Services\DashboardService;
 use App\Services\ReportesComparativosService;
 use App\Services\ReporteService;
@@ -29,10 +30,60 @@ class AdminAiCopilotService
     ) {}
 
     /**
-     * Procesa la consulta de lenguaje natural del administrador/gerente con entendimiento
-     * semántico avanzado, analítica profunda en base de datos, generación de gráficos y síntesis conversacional con Gemini.
+     * Resuelve el registro modular de herramientas operativas del Super Asistente Admin.
      */
-    public function procesarConsulta(string $mensaje, User $usuario): array
+    public function toolRegistry(): AdminAiToolRegistry
+    {
+        return app(AdminAiToolRegistry::class);
+    }
+
+    /**
+     * Devuelve el perfil de rol identificado en servidor para el badge de la UI.
+     *
+     * @return array{etiqueta: string, nivel: string, puede_gestionar_personal: bool}
+     */
+    public function perfilRolCopiloto(?User $usuario): array
+    {
+        return $this->toolRegistry()->gatekeeper()->perfilUsuario($usuario);
+    }
+
+    /**
+     * Confirma y ejecuta un borrador operativo guardado en caché tras validación server-side.
+     *
+     * @param  array<string, mixed>  $ediciones
+     * @return array<string, mixed>
+     */
+    public function confirmarBorradorOperativo(User $usuario, string $draftId, array $ediciones = []): array
+    {
+        return $this->toolRegistry()->confirmarBorrador($usuario, $draftId, $ediciones);
+    }
+
+    /**
+     * Cancela un borrador operativo activo del usuario.
+     */
+    public function cancelarBorradorOperativo(User $usuario, ?string $draftId = null): void
+    {
+        $this->toolRegistry()->draftStore()->cancelarActivo($usuario, $draftId);
+    }
+
+    /**
+     * Deshacer seguro (desactivación lógica en ventana de 5 minutos).
+     *
+     * @return array{ok: bool, mensaje: string}
+     */
+    public function revertirAccionOperativa(User $usuario, string $undoToken): array
+    {
+        return $this->toolRegistry()->revertirAccion($usuario, $undoToken);
+    }
+
+    /**
+     * Procesa la consulta de lenguaje natural del administrador/gerente con entendimiento
+     * semántico avanzado, analítica profunda en base de datos, creación operativa guiada
+     * y síntesis conversacional con Gemini.
+     *
+     * @param  array<int, array<string, mixed>>  $historial
+     */
+    public function procesarConsulta(string $mensaje, User $usuario, array $historial = []): array
     {
         @set_time_limit(120);
         @ini_set('max_execution_time', '120');
@@ -45,12 +96,19 @@ class AdminAiCopilotService
             ];
         }
 
+        // 1a. Super Asistente Operativo Admin: seguridad OWASP LLM, continuación de borrador
+        //     multi-turno o inicio de creación guiada (menú, inventario, mesas, proveedores, personal, recetas).
+        $respuestaOperativa = $this->toolRegistry()->procesarMensajeOperativo($mensaje, $usuario);
+        if ($respuestaOperativa !== null) {
+            return $respuestaOperativa;
+        }
+
         $mensajeNormalizado = Str::lower(trim($mensaje));
 
         // 1b. Arquitectura agéntica (Fase 2): intentar Function Calling real con Gemini.
         //     Si hay API configurada y el LLM selecciona una tool, se usan datos SQL reales.
         //     Fallback determinista offline si no hay API, en testing o si la API falla.
-        $agente = $this->procesarConFunctionCalling($mensaje, $usuario);
+        $agente = $this->procesarConFunctionCalling($mensaje, $usuario, 2, $historial);
         if ($agente !== null) {
             return $agente;
         }
@@ -443,7 +501,10 @@ PROMPT;
      * Flujo Gemini Function Calling: pregunta → tool → SQL real → respuesta ejecutiva.
      * Retorna null si no hay API configurada, en testing o si la API falla (fallback offline).
      */
-    public function procesarConFunctionCalling(string $mensaje, User $usuario, int $maxTurnos = 2): ?array
+    /**
+     * @param  array<int, array<string, mixed>>  $historial
+     */
+    public function procesarConFunctionCalling(string $mensaje, User $usuario, int $maxTurnos = 2, array $historial = []): ?array
     {
         if (app()->environment('testing')) {
             return null;
@@ -465,13 +526,28 @@ PROMPT;
         $modelo = $config->ia_modelo ?: 'gemini-flash-lite-latest';
         $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modelo}:generateContent?key={$apiKey}";
 
-        $tools = [['function_declarations' => self::definicionesHerramientas()]];
+        $declaraciones = array_merge(
+            self::definicionesHerramientas(),
+            $this->toolRegistry()->declaracionesGeminiPara($usuario)
+        );
+        $tools = [['function_declarations' => $declaraciones]];
         $systemInstruction = $this->construirSystemInstructionCopiloto($usuario);
 
         $esSaludoOConversacionPura = (bool) preg_match('/^(hola|buenas|buenos d[ií]as|buenas tardes|buenas noches|qui[eé]n eres|qu[eé] eres|qu[eé] puedes hacer|saludos|chao|adi[oó]s|gracias)\b/iu', trim($mensaje));
 
         try {
-            $contents = [['role' => 'user', 'parts' => [['text' => $mensaje]]]];
+            $contents = [];
+            foreach (array_slice($historial, -8) as $turnoPrevio) {
+                $textoPrevio = trim((string) ($turnoPrevio['texto'] ?? ''));
+                if ($textoPrevio === '') {
+                    continue;
+                }
+                $contents[] = [
+                    'role' => ($turnoPrevio['emisor'] ?? '') === 'usuario' ? 'user' : 'model',
+                    'parts' => [['text' => Str::limit($textoPrevio, 600)]],
+                ];
+            }
+            $contents[] = ['role' => 'user', 'parts' => [['text' => $mensaje]]];
             $turno = 0;
             $ultimaTool = null;
             $ultimoResultado = null;
@@ -571,6 +647,12 @@ PROMPT;
 
                 $toolNombre = (string) ($functionCall['name'] ?? '');
                 $toolArgs = is_array($functionCall['args'] ?? null) ? $functionCall['args'] : [];
+
+                // Interceptar herramientas operativas de escritura: SIEMPRE requieren borrador + confirmación humana
+                if ($this->toolRegistry()->obtener($toolNombre) !== null) {
+                    return $this->toolRegistry()->prepararDesdeFunctionCall($toolNombre, $toolArgs, $usuario);
+                }
+
                 $resultadoTool = $this->ejecutarTool($toolNombre, $toolArgs, $usuario);
                 $ultimaTool = $toolNombre;
                 $ultimoResultado = $resultadoTool;

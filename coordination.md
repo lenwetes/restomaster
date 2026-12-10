@@ -6,6 +6,29 @@
 ---
 
 ## Última Actualización
+2026-12-10 | Antigravity | 🤖 **SUPER ASISTENTE OPERATIVO IA PARA EL ADMINISTRADOR (FASES 1–3):**
+- **1. Arquitectura Modular y Seguridad (OWASP LLM Top 10 2025):**
+  - `app/Services/Ai/AdminTools/Contracts/AdminAiToolInterface.php`: contrato unificado para herramientas operativas con esquema Gemini, definición de campos editables, extracción multi-turno y ejecución sobre servicios de dominio.
+  - `app/Services/Ai/AdminTools/AdminAiRoleGatekeeper.php`: identificación estricta de rol en servidor (`admin` vs `gerente`), bloqueo de prompt injection y comandos destructivos (SQL/DELETE/bypass) con registro en `AuditoriaService`.
+  - `app/Services/Ai/AdminTools/AdminAiDraftStore.php`: almacenamiento de borradores multi-turno en caché con UUID, TTL 10 min, consumo atómico idempotente (anti doble clic) y tokens de deshacer seguro (5 min).
+  - `app/Services/Ai/AdminTools/AdminAiToolRegistry.php`: orquestador de herramientas filtradas por rol, memoria de borrador, confirmación humana y soft-undo.
+- **2. Herramientas Operativas y Administrativas:**
+  - `MenuTool.php` (`MenuService`): crear platos/bebidas desde 0 (con creación automática de categoría), crear categorías, actualizar precios y marcar/desmarcar agotado (86).
+  - `InventarioTool.php` (`InventarioService`): crear nuevos insumos con inventario por sucursal y registrar entradas/compras rápidas.
+  - `SalonTool.php` (`MesaService`): crear mesas en zonas del restaurante.
+  - `ProveedorTool.php` (`ProveedorService`): registrar proveedores con NIT, contacto y días de crédito.
+  - `PersonalTool.php` (`TrabajadorService`, **exclusivo `admin`**): crear usuarios/trabajadores generando contraseña temporal de 12 caracteres (mostrada una sola vez) y desactivar cuentas.
+  - `RecetaTool.php`: vincular insumos a platos calculando costo teórico y alertas de Food Cost %.
+- **3. Integración y UI (`AdminAiCopilotService.php` + `copilot-drawer.blade.php`):**
+  - Historial conversacional multi-turno (últimos 8 turnos) e intercepción obligatoria de escrituras de Gemini hacia borrador con confirmación humana.
+  - Badge de rol en header (`Modo Admin · Control Total` vs `Modo Gerente · Operativo`), tarjeta universal de vista previa editable inline, tarjeta de credenciales temporales con botón copiar y botón de deshacer seguro (5 min).
+- **4. Verificación:**
+  - `tests/Feature/Ai/AdminAiSuperAssistantTest.php` + suite `AdminAiCopilot`: 100% en verde.
+  - `Laravel Pint`, `PHPStan` (nivel 5) y `npm run build` con 0 errores.
+
+---
+
+## Actualización previa
 2026-12-09 | Antigravity | ⚡ **MEJORAS PRÁCTICAS DE UI/UX Y EFICIENCIA OPERATIVA EN TODOS LOS MÓDULOS CLAVE:**
 - **1. Caja, Inventario y POS Escritorio:**
   - `caja/control.blade.php`: eliminado el modal legado `$mostrarModalCobroPendiente` dejando a `modal-cobro-unificado` como flujo único de cobro.
