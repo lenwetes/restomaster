@@ -747,7 +747,41 @@ new class () extends Component {
                     <span class="text-[10px] font-bold uppercase tracking-wider opacity-70 sidebar-badge">CLI</span>
                 </a>
 
+                <!-- Chats en Vivo (Exclusivo Omnicanal) -->
+                @php
+                    $chatsSinLeer = \App\Models\CrmConversacion::where('estado', '!=', 'cerrada')->sum('no_leidos_staff');
+                @endphp
+                <a 
+                    href="{{ route('chats') }}" 
+                    wire:navigate
+                    title="Chats en Vivo"
+                    class="flex items-center justify-between rounded-xl px-3 h-10 text-sm font-bold transition-all duration-150 {{ request()->routeIs('chats') ? 'bg-primary-container text-on-primary shadow-[0_2px_8px_rgba(205,70,48,0.25)]' : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface' }}"
+                >
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="material-symbols-outlined text-[20px] shrink-0">forum</span>
+                        <span class="sidebar-text truncate">Chats en Vivo</span>
+                    </div>
+                    @if($chatsSinLeer > 0)
+                        <span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black sidebar-badge">{{ $chatsSinLeer }}</span>
+                    @else
+                        <span class="text-[10px] font-bold uppercase tracking-wider opacity-70 sidebar-badge">LIVE</span>
+                    @endif
+                </a>
+
                 <!-- CRM & Automatización (CRM-01) -->
+                <a 
+                    href="{{ route('chats') }}" 
+                    @click="mobileMenuOpen = false" 
+                    wire:navigate 
+                    class="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-bold {{ request()->routeIs('chats') ? 'bg-primary-container text-on-primary shadow-sm' : 'text-on-surface-variant hover:bg-surface-container' }}"
+                >
+                    <div class="flex items-center gap-3">
+                        <span class="material-symbols-outlined text-[20px]">forum</span>
+                        <span>Chats en Vivo</span>
+                    </div>
+                    <span class="text-[10px] font-bold">LIVE</span>
+                </a>
+
                 <a 
                     href="{{ route('crm') }}" 
                     wire:navigate
@@ -1256,6 +1290,19 @@ new class () extends Component {
                         <span>Clientes VIP</span>
                     </div>
                     <span class="text-[10px] font-bold">CLI</span>
+                </a>
+
+                <a 
+                    href="{{ route('chats') }}" 
+                    @click="mobileMenuOpen = false" 
+                    wire:navigate 
+                    class="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-bold {{ request()->routeIs('chats') ? 'bg-primary-container text-on-primary shadow-sm' : 'text-on-surface-variant hover:bg-surface-container' }}"
+                >
+                    <div class="flex items-center gap-3">
+                        <span class="material-symbols-outlined text-[20px]">forum</span>
+                        <span>Chats en Vivo</span>
+                    </div>
+                    <span class="text-[10px] font-bold">LIVE</span>
                 </a>
 
                 <a 

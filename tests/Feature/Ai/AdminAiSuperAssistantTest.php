@@ -4,6 +4,9 @@ namespace Tests\Feature\Ai;
 
 use App\Models\Auditoria;
 use App\Models\Categoria;
+use App\Models\Cliente;
+use App\Models\CrmAutomatizacion;
+use App\Models\CuentaPorPagar;
 use App\Models\Insumo;
 use App\Models\Mesa;
 use App\Models\Producto;
@@ -13,6 +16,8 @@ use App\Models\Role;
 use App\Models\Sucursal;
 use App\Models\User;
 use App\Services\Ai\AdminAiCopilotService;
+use App\Services\Ai\AdminTools\AdminAiBatchImportService;
+use App\Services\Ai\AdminTools\AdminAiBriefingService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -283,5 +288,89 @@ class AdminAiSuperAssistantTest extends TestCase
         $this->assertTrue(Receta::where('producto_id', $plato->id)->where('insumo_id', $insumo->id)->exists());
         // 0.3 * 40000 * 1.10 = 13200
         $this->assertEquals(13200.0, (float) $plato->fresh()->costo);
+    }
+
+    public function test_crea_automatizacion_crm_y_genera_briefing_proactivo_y_lotes(): void
+    {
+        $this->actingAs($this->admin);
+        $copilot = app(AdminAiCopilotService::class);
+
+        // 1. AutomatizacionTool + undo
+        $rAuto = $copilot->procesarConsulta('Crea una automatización CRM para clientes inactivos por WhatsApp', $this->admin);
+        $this->assertSame('borrador_operativo', $rAuto['tipo']);
+        $cAuto = $copilot->confirmarBorradorOperativo($this->admin, $rAuto['datos']['draft_id']);
+        $this->assertTrue($cAuto['ok']);
+        $auto = CrmAutomatizacion::findOrFail($cAuto['entidad_id']);
+        $this->assertTrue((bool) $auto->activa);
+
+        // Undo desactiva la automatización
+        $undo = $copilot->revertirAccionOperativa($this->admin, $cAuto['undo']['token']);
+        $this->assertTrue($undo['ok']);
+        $this->assertFalse((bool) $auto->fresh()->activa);
+
+        // 2. Briefing proactivo detecta insumo crítico, CxP vencida y cliente pendiente de Habeas Data
+        Insumo::create([
+            'nombre' => 'Salmón Crítico',
+            'codigo' => 'INS-CRIT-1',
+            'categoria' => 'Proteínas',
+            'unidad_medida' => 'kg',
+            'stock_actual' => 1,
+            'stock_minimo' => 5,
+            'costo_unitario' => 50000,
+            'activo' => true,
+        ]);
+        CuentaPorPagar::create([
+            'proveedor_nombre' => 'Pesquera Test',
+            'numero_factura' => 'FAC-999',
+            'concepto' => 'Compra pescado',
+            'monto_total' => 250000,
+            'saldo_pendiente' => 250000,
+            'fecha_emision' => today()->subDays(15),
+            'fecha_vencimiento' => today(),
+            'estado' => 'pendiente',
+            'user_id' => $this->admin->id,
+        ]);
+        Cliente::create([
+            'nombre' => 'Pendiente Legal',
+            'telefono' => '3004445566',
+            'tier' => 'regular',
+            'activo' => true,
+            'acepta_tratamiento_datos' => false,
+        ]);
+
+        $briefing = app(AdminAiBriefingService::class)->generarBriefing($this->admin);
+        $this->assertGreaterThanOrEqual(3, $briefing['total_alertas']);
+
+        // 3. Importación por lotes (productos e insumos) con idempotencia
+        $batchService = app(AdminAiBatchImportService::class);
+        $loteProd = $batchService->extraerBorradorLote(
+            $this->admin,
+            'productos',
+            "Bandeja Paisa - Platos Fuertes - 45000\nLimonada de Coco - Bebidas - 14000"
+        );
+        $this->assertTrue($loteProd['ok']);
+        $this->assertCount(2, $loteProd['items']);
+
+        $resProd = $batchService->confirmarLote($this->admin, $loteProd['batch_id']);
+        $this->assertTrue($resProd['ok']);
+        $this->assertSame(2, $resProd['creados']);
+        $this->assertTrue(Producto::where('nombre', 'Bandeja Paisa')->exists());
+        $this->assertTrue(Producto::where('nombre', 'Limonada de Coco')->where('area_cocina', 'bar')->exists());
+
+        // Doble clic en el mismo batch_id no duplica
+        $duplicado = $batchService->confirmarLote($this->admin, $loteProd['batch_id']);
+        $this->assertFalse($duplicado['ok']);
+
+        // Lote de insumos
+        $loteIns = $batchService->extraerBorradorLote(
+            $this->admin,
+            'insumos',
+            "Papa Criolla - kg - 6500 - 10\nLimón Tahití - kg - 5000 - 8"
+        );
+        $this->assertTrue($loteIns['ok']);
+        $resIns = $batchService->confirmarLote($this->admin, $loteIns['batch_id']);
+        $this->assertTrue($resIns['ok']);
+        $this->assertSame(2, $resIns['creados']);
+        $this->assertTrue(Insumo::where('nombre', 'Papa Criolla')->exists());
     }
 }

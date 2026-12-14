@@ -65,6 +65,7 @@ Route::middleware(['auth'])->group(function () {
     Volt::route('inventario', 'inventario.index')->middleware('role:gerente,cajero')->name('inventario');
     Volt::route('clientes', 'clientes.index')->middleware('role:cajero,gerente')->name('clientes');
     Volt::route('crm', 'crm.index')->middleware('role:cajero,gerente,admin')->name('crm');
+    Volt::route('chats', 'chats.index')->middleware('role:admin,gerente,cajero,mesero')->name('chats');
     Volt::route('delivery', 'delivery.index')->middleware('role:cajero,delivery,repartidor,gerente')->name('delivery');
     Volt::route('trabajadores', 'trabajadores.index')->middleware('role:admin')->name('trabajadores');
     Volt::route('menu', 'menu.index')->middleware('role:gerente,admin')->name('menu');

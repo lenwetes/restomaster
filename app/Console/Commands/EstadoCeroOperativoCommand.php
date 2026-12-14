@@ -6,7 +6,9 @@ use App\Models\Configuracion;
 use App\Models\Insumo;
 use App\Models\Mesa;
 use App\Models\Producto;
+use App\Models\Sucursal;
 use App\Models\User;
+use App\Models\Zona;
 use Illuminate\Console\Attributes\Aliases;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -17,11 +19,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 #[Aliases(['db:estado-cero-operativo'])]
-#[Description('Deja la BD en Estado 0 Operativo: conserva credenciales, platos, inventario base y mesas libres; purga toda la operación histórica')]
-#[Signature('restomaster:estado-cero-operativo {--force : Ejecutar sin confirmación interactiva} {--solo-una-vez : Solo ejecutar si no se ha aplicado la marca estado_cero_operativo_v1}')]
+#[Description('Deja la BD en Estado 0 Estricto (Sede Única): conserva solo usuario admin, platos, inventario base, mesas libres y zonas; purga todo lo demás')]
+#[Signature('restomaster:estado-cero-operativo {--force : Ejecutar sin confirmación interactiva} {--solo-una-vez : Solo ejecutar si no se ha aplicado la marca estado_cero_estricto_v2}')]
 class EstadoCeroOperativoCommand extends Command
 {
-    public const MARCA_CLAVE = 'estado_cero_operativo_v1';
+    public const MARCA_CLAVE = 'estado_cero_estricto_v2';
 
     /**
      * Tablas operativas/transaccionales a purgar en orden hijo -> padre.
@@ -51,6 +53,10 @@ class EstadoCeroOperativoCommand extends Command
         'crm_mensajes',
         'crm_conversaciones',
         'crm_mensaje_logs',
+        'automatizacion_auditorias',
+        'automatizacion_pasos',
+        'automatizacion_flujos',
+        'crm_automatizaciones',
         'vip_invitaciones',
         'movimientos_puntos',
         'cliente_social_accounts',
@@ -63,6 +69,7 @@ class EstadoCeroOperativoCommand extends Command
         'turnos_semanales',
         'turno_mesero_zonas',
         'rotacion_zonas',
+        'sessions',
     ];
 
     public function handle(): int
@@ -98,6 +105,12 @@ class EstadoCeroOperativoCommand extends Command
         ));
 
         DB::transaction(function () use ($tablasExistentes) {
+            // Desvincular proveedor_id en insumos y eliminar proveedores con DELETE (sin CASCADE)
+            // para evitar que TRUNCATE ... CASCADE borre la tabla insumos/recetas en PostgreSQL.
+            if (Schema::hasTable('insumos') && Schema::hasColumn('insumos', 'proveedor_id')) {
+                DB::table('insumos')->update(['proveedor_id' => null]);
+            }
+
             if (DB::getDriverName() === 'pgsql' && ! empty($tablasExistentes)) {
                 $lista = implode(', ', array_map(fn (string $t) => '"'.$t.'"', $tablasExistentes));
                 DB::statement("TRUNCATE TABLE {$lista} RESTART IDENTITY CASCADE");
@@ -107,12 +120,58 @@ class EstadoCeroOperativoCommand extends Command
                 }
             }
 
-            // Liberar todas las mesas y desasignar meseros
+            if (Schema::hasTable('proveedores')) {
+                DB::table('proveedores')->delete();
+            }
+
+            // Modo Sede Única: unificar a la sucursal principal y eliminar sucursales secundarias
+            $sedePrincipalId = Schema::hasTable('sucursales')
+                ? (Sucursal::orderBy('id')->value('id') ?? 1)
+                : 1;
+
+            // Conservar ÚNICAMENTE usuarios con rol 'admin'
+            if (Schema::hasTable('users') && Schema::hasTable('roles')) {
+                $adminRoleId = DB::table('roles')->where('slug', 'admin')->value('id');
+                if ($adminRoleId) {
+                    User::where('role_id', '!=', $adminRoleId)->delete();
+                    User::where('role_id', $adminRoleId)->update([
+                        'sucursal_id' => $sedePrincipalId,
+                        'activo' => true,
+                    ]);
+                }
+            }
+
+            // Conservar mesas y zonas únicamente de la sede principal, todas libres y sin mesero
             if (Schema::hasTable('mesas')) {
+                Mesa::where('sucursal_id', '!=', $sedePrincipalId)->delete();
                 Mesa::query()->update([
+                    'sucursal_id' => $sedePrincipalId,
                     'estado' => 'libre',
                     'mesero_id' => null,
                 ]);
+            }
+
+            if (Schema::hasTable('zonas')) {
+                Zona::where('sucursal_id', '!=', $sedePrincipalId)->delete();
+            }
+
+            if (Schema::hasTable('cajas')) {
+                DB::table('cajas')->where('sucursal_id', '!=', $sedePrincipalId)->delete();
+            }
+
+            if (Schema::hasTable('insumo_sucursal')) {
+                DB::table('insumo_sucursal')->where('sucursal_id', '!=', $sedePrincipalId)->delete();
+            }
+
+            if (Schema::hasTable('crm_configuraciones')) {
+                DB::table('crm_configuraciones')
+                    ->whereNotNull('sucursal_id')
+                    ->where('sucursal_id', '!=', $sedePrincipalId)
+                    ->delete();
+            }
+
+            if (Schema::hasTable('sucursales')) {
+                Sucursal::where('id', '!=', $sedePrincipalId)->delete();
             }
 
             // Asegurar stock positivo en insumos base que hayan quedado en 0 por ventas históricas
@@ -130,7 +189,7 @@ class EstadoCeroOperativoCommand extends Command
                     [
                         'valor' => '1',
                         'grupo' => 'sistema',
-                        'descripcion' => 'Marca idempotente de Estado 0 Operativo aplicado en despliegue.',
+                        'descripcion' => 'Marca idempotente de Estado 0 Estricto (Sede Única, solo Admin) aplicado en despliegue.',
                     ]
                 );
             }
@@ -138,13 +197,15 @@ class EstadoCeroOperativoCommand extends Command
 
         Cache::flush();
 
-        $this->info('✓ Sistema restablecido a ESTADO 0 OPERATIVO exitosamente.');
+        $this->info('✓ Sistema restablecido a ESTADO 0 ESTRICTO (Sede Única) exitosamente.');
         $this->line(sprintf(
-            '  Conservados -> Usuarios: %d | Platos/Productos: %d | Insumos: %d | Mesas libres: %d',
+            '  Conservados -> Admins: %d | Platos/Productos: %d | Insumos: %d | Mesas libres: %d | Zonas: %d | Sucursales: %d',
             Schema::hasTable('users') ? User::count() : 0,
             Schema::hasTable('productos') ? Producto::count() : 0,
             Schema::hasTable('insumos') ? Insumo::count() : 0,
-            Schema::hasTable('mesas') ? Mesa::where('estado', 'libre')->count() : 0
+            Schema::hasTable('mesas') ? Mesa::where('estado', 'libre')->count() : 0,
+            Schema::hasTable('zonas') ? Zona::count() : 0,
+            Schema::hasTable('sucursales') ? Sucursal::count() : 0
         ));
         $this->line(sprintf(
             '  En cero (0) -> Pedidos: %d | Turnos Caja: %d | Facturas DIAN: %d | Clientes: %d | Reservas: %d | CxP: %d',

@@ -38,6 +38,34 @@ new class extends Component
         'zona' => 'salon',
         'capacidad' => 4,
         'sucursal_id' => 1,
+        'cantidad' => 1,
+    ];
+
+    // Modal Reserva Directa desde Mesa (Admin/Gerente/Cajero)
+    public bool $modalReservaDirectaOpen = false;
+
+    public ?int $mesaReservaDirectaId = null;
+
+    public string $mesaReservaDirectaNumero = '';
+
+    public string $mesaReservaDirectaZona = '';
+
+    public int $mesaReservaDirectaCapacidad = 4;
+
+    public string $tabReservaMesa = 'reservas_hoy'; // reservas_hoy | cliente_nuevo
+
+    public string $buscarClienteReserva = '';
+
+    public ?int $clienteReservaSeleccionadoId = null;
+
+    public array $formReservaDirecta = [
+        'nombre_contacto' => '',
+        'telefono_contacto' => '',
+        'fecha' => '',
+        'hora_llegada' => '19:30',
+        'personas' => 2,
+        'notas' => '',
+        'confirmar_ahora' => true,
     ];
 
     // Modal QR de Mesa State
@@ -83,15 +111,33 @@ new class extends Component
 
     public function abrirModalNuevaMesa(): void
     {
-        $maxNumero = Mesa::all()->map(fn ($m) => (int) preg_replace('/\D/', '', $m->numero))->max();
-        $siguienteNumero = $maxNumero ? $maxNumero + 1 : 1;
+        $sucursalId = $this->sucursalEnContexto();
+        $existentes = Mesa::where('sucursal_id', $sucursalId)
+            ->pluck('numero')
+            ->map(fn ($n) => (int) preg_replace('/\D/', '', (string) $n))
+            ->filter(fn ($n) => $n > 0)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        // Buscar el menor número secuencial libre (1, 2, 3...) para mantener orden limpio
+        $siguienteNumero = 1;
+        while (in_array($siguienteNumero, $existentes, true)) {
+            $siguienteNumero++;
+        }
+
+        $zonaDefault = $this->filtroZona !== 'todas'
+            ? $this->filtroZona
+            : (\App\Models\Zona::deSucursal($sucursalId)->activas()->orderBy('orden')->value('slug') ?? 'salon');
 
         $this->mesaEditandoId = null;
         $this->formMesa = [
             'numero' => (string) $siguienteNumero,
-            'zona' => 'salon',
+            'zona' => $zonaDefault,
             'capacidad' => 4,
-            'sucursal_id' => 1,
+            'sucursal_id' => $sucursalId,
+            'cantidad' => 1,
         ];
         $this->modalMesaOpen = true;
     }
@@ -105,6 +151,7 @@ new class extends Component
             'zona' => $mesa->zona,
             'capacidad' => $mesa->capacidad,
             'sucursal_id' => $mesa->sucursal_id,
+            'cantidad' => 1,
         ];
         $this->modalMesaOpen = true;
     }
@@ -117,9 +164,10 @@ new class extends Component
             $this->authorize('create', Mesa::class);
         }
 
-        $reglaUnica = 'unique:mesas,numero';
+        $sucursalId = (int) ($this->formMesa['sucursal_id'] ?? $this->sucursalEnContexto());
+        $reglaUnica = Rule::unique('mesas', 'numero')->where(fn ($q) => $q->where('sucursal_id', $sucursalId));
         if ($this->mesaEditandoId) {
-            $reglaUnica .= ','.$this->mesaEditandoId;
+            $reglaUnica = $reglaUnica->ignore($this->mesaEditandoId);
         }
 
         $this->validate([
@@ -129,15 +177,16 @@ new class extends Component
                 'string',
                 'max:40',
                 Rule::when(
-                    \App\Models\Zona::where('sucursal_id', $this->sucursalEnContexto())->exists(),
-                    Rule::exists('zonas', 'slug')->where(fn ($q) => $q->where('sucursal_id', $this->sucursalEnContexto())->where('activa', true)),
+                    \App\Models\Zona::where('sucursal_id', $sucursalId)->exists(),
+                    Rule::exists('zonas', 'slug')->where(fn ($q) => $q->where('sucursal_id', $sucursalId)->where('activa', true)),
                     Rule::in(['salon', 'barra', 'terraza', 'vip', 'patio'])
                 ),
             ],
             'formMesa.capacidad' => ['required', 'integer', 'min:1', 'max:20'],
+            'formMesa.cantidad' => ['nullable', 'integer', 'min:1', 'max:20'],
         ], [
             'formMesa.numero.required' => 'El número o código de la mesa es obligatorio.',
-            'formMesa.numero.unique' => 'Ya existe una mesa con este número en el sistema.',
+            'formMesa.numero.unique' => 'Ya existe una mesa con este número en esta sucursal.',
             'formMesa.capacidad.min' => 'La capacidad mínima es de 1 comensal.',
         ]);
 
@@ -149,13 +198,166 @@ new class extends Component
                 $mesaService->actualizarMesa($mesa, $this->formMesa, Auth::user());
                 $this->mensajeFlash = "Mesa #{$mesa->numero} actualizada exitosamente.";
             } else {
-                $mesa = $mesaService->crearMesa($this->formMesa, Auth::user());
-                $this->mensajeFlash = "Mesa #{$mesa->numero} creada y disponible en {$mesa->zona}.";
+                $cantidad = max(1, min(20, (int) ($this->formMesa['cantidad'] ?? 1)));
+                if ($cantidad === 1) {
+                    $mesa = $mesaService->crearMesa(array_merge($this->formMesa, ['sucursal_id' => $sucursalId]), Auth::user());
+                    $this->mensajeFlash = "Mesa #{$mesa->numero} creada y disponible en {$mesa->zona}.";
+                } else {
+                    $numeroBase = trim((string) $this->formMesa['numero']);
+                    preg_match('/^(.*?)(\d+)$/', $numeroBase, $m);
+                    $prefijo = $m[1] ?? '';
+                    $numInicio = isset($m[2]) ? (int) $m[2] : 1;
+                    $creadas = [];
+                    $cursor = $numInicio;
+
+                    while (count($creadas) < $cantidad) {
+                        $candidato = $prefijo.$cursor;
+                        if (! Mesa::where('sucursal_id', $sucursalId)->where('numero', $candidato)->exists()) {
+                            $mCreada = $mesaService->crearMesa([
+                                'sucursal_id' => $sucursalId,
+                                'numero' => $candidato,
+                                'zona' => $this->formMesa['zona'],
+                                'capacidad' => $this->formMesa['capacidad'],
+                            ], Auth::user());
+                            $creadas[] = '#'.$mCreada->numero;
+                        }
+                        $cursor++;
+                    }
+                    $this->mensajeFlash = 'Se crearon '.count($creadas).' mesas ordenadas: '.implode(', ', $creadas).'.';
+                }
             }
 
             $this->modalMesaOpen = false;
             $this->tipoFlash = 'success';
         } catch (\Exception $e) {
+            $this->mensajeFlash = $e->getMessage();
+            $this->tipoFlash = 'error';
+        }
+    }
+
+    public function abrirModalReservaDirecta(int $mesaId): void
+    {
+        if (! in_array(Auth::user()?->role?->slug, ['admin', 'gerente', 'cajero'], true)) {
+            return;
+        }
+
+        $mesa = Mesa::findOrFail($mesaId);
+        $this->mesaReservaDirectaId = $mesa->id;
+        $this->mesaReservaDirectaNumero = $mesa->numero;
+        $this->mesaReservaDirectaZona = (string) $mesa->zona;
+        $this->mesaReservaDirectaCapacidad = (int) $mesa->capacidad;
+        $this->buscarClienteReserva = '';
+        $this->clienteReservaSeleccionadoId = null;
+
+        $hayReservasHoy = \App\Models\Reserva::whereIn('estado', ['solicitada', 'confirmada'])
+            ->whereDate('fecha', '>=', today())
+            ->exists();
+        $this->tabReservaMesa = $hayReservasHoy ? 'reservas_hoy' : 'cliente_nuevo';
+
+        $this->formReservaDirecta = [
+            'nombre_contacto' => '',
+            'telefono_contacto' => '',
+            'fecha' => now()->toDateString(),
+            'hora_llegada' => now()->addHour()->startOfHour()->format('H:i'),
+            'personas' => min(4, max(1, (int) $mesa->capacidad)),
+            'notas' => '',
+            'confirmar_ahora' => true,
+        ];
+        $this->modalReservaDirectaOpen = true;
+    }
+
+    public function seleccionarClienteParaReserva(int $clienteId): void
+    {
+        $cliente = \App\Models\Cliente::find($clienteId);
+        if (! $cliente) {
+            return;
+        }
+
+        $this->clienteReservaSeleccionadoId = $cliente->id;
+        $this->formReservaDirecta['nombre_contacto'] = $cliente->nombre;
+        $this->formReservaDirecta['telefono_contacto'] = $cliente->telefono ?? '';
+        $this->buscarClienteReserva = '';
+    }
+
+    public function asignarReservaExistenteAMesa(int $reservaId, bool $sentarAhora = false): void
+    {
+        $this->authorize('confirmar', \App\Models\Reserva::class);
+
+        try {
+            $mesa = Mesa::findOrFail((int) $this->mesaReservaDirectaId);
+            $reserva = \App\Models\Reserva::findOrFail($reservaId);
+            $reservaService = app(\App\Services\ReservaService::class);
+
+            if ($reserva->estado === 'solicitada') {
+                $reserva = $reservaService->confirmar($reserva, Auth::user(), [$mesa->id]);
+            } else {
+                $reserva = $reservaService->asignarMesa($reserva, $mesa);
+            }
+
+            if ($sentarAhora) {
+                $reservaService->marcarLlego($reserva);
+                $this->modalReservaDirectaOpen = false;
+
+                $this->redirect(route('pos', array_filter([
+                    'mesa_id' => $mesa->id,
+                    'cliente_id' => $reserva->cliente_id,
+                    'nombre' => $reserva->nombre_contacto,
+                    'telefono' => $reserva->telefono_contacto,
+                ])), navigate: true);
+
+                return;
+            }
+
+            $this->mensajeFlash = "Reserva #{$reserva->id} ({$reserva->nombre_contacto}) asignada a Mesa #{$mesa->numero} ({$mesa->zona}) y confirmada.";
+            $this->tipoFlash = 'success';
+            $this->modalReservaDirectaOpen = false;
+        } catch (\Throwable $e) {
+            $this->mensajeFlash = $e->getMessage();
+            $this->tipoFlash = 'error';
+        }
+    }
+
+    public function guardarReservaDirecta(): void
+    {
+        $this->authorize('create', \App\Models\Reserva::class);
+
+        $this->validate([
+            'formReservaDirecta.nombre_contacto' => 'required|string|min:2|max:120',
+            'formReservaDirecta.telefono_contacto' => 'required|string|min:7|max:30',
+            'formReservaDirecta.fecha' => 'required|date|after_or_equal:today',
+            'formReservaDirecta.hora_llegada' => 'required|date_format:H:i',
+            'formReservaDirecta.personas' => 'required|integer|min:1|max:30',
+        ], [
+            'formReservaDirecta.nombre_contacto.required' => 'El nombre del cliente es obligatorio.',
+            'formReservaDirecta.telefono_contacto.required' => 'El teléfono WhatsApp es obligatorio.',
+        ]);
+
+        try {
+            $mesa = Mesa::findOrFail((int) $this->mesaReservaDirectaId);
+            $reservaService = app(\App\Services\ReservaService::class);
+
+            $reserva = $reservaService->crear([
+                'sucursal_id' => $mesa->sucursal_id,
+                'cliente_id' => $this->clienteReservaSeleccionadoId,
+                'nombre_contacto' => trim((string) $this->formReservaDirecta['nombre_contacto']),
+                'telefono_contacto' => trim((string) $this->formReservaDirecta['telefono_contacto']),
+                'fecha' => $this->formReservaDirecta['fecha'],
+                'hora_llegada' => $this->formReservaDirecta['hora_llegada'],
+                'personas' => (int) $this->formReservaDirecta['personas'],
+                'notas' => trim((string) ($this->formReservaDirecta['notas'] ?? '')) ?: "Reserva directa asignada a Mesa #{$mesa->numero}.",
+                'mesa_ids' => [$mesa->id],
+            ], 'sistema');
+
+            if (! empty($this->formReservaDirecta['confirmar_ahora'])) {
+                $reservaService->confirmar($reserva, Auth::user(), [$mesa->id]);
+                $this->mensajeFlash = "Reserva #{$reserva->id} confirmada en Mesa #{$mesa->numero} y notificación enviada por WhatsApp.";
+            } else {
+                $this->mensajeFlash = "Pre-reservación #{$reserva->id} creada para Mesa #{$mesa->numero} (pendiente de confirmación).";
+            }
+
+            $this->tipoFlash = 'success';
+            $this->modalReservaDirectaOpen = false;
+        } catch (\Throwable $e) {
             $this->mensajeFlash = $e->getMessage();
             $this->tipoFlash = 'error';
         }
@@ -679,7 +881,8 @@ new class extends Component
             $query->where('mesero_id', Auth::id());
         }
 
-        $mesas = $query->orderBy('numero')->get();
+        // Ordenamiento natural numérico (1, 2, 3, ..., 10, 11 en lugar de 1, 10, 11, 2)
+        $mesas = $query->get()->sortBy('numero', SORT_NATURAL | SORT_FLAG_CASE)->values();
 
         $meserosDisponibles = \App\Models\User::whereHas('role', fn ($q) => $q->where('slug', 'mesero'))
             ->where('activo', true)
@@ -999,19 +1202,28 @@ new class extends Component
                                     <span class="material-symbols-outlined text-[16px]">qr_code_2</span>
                                 </button>
                                 @can('update', App\Models\Mesa::class)
-                                    <div class="flex items-center gap-0.5 opacity-60 hover:opacity-100 transition-opacity">
+                                    <div class="flex items-center gap-0.5 opacity-80 hover:opacity-100 transition-opacity">
+                                        @if(in_array(Auth::user()?->role?->slug, ['admin', 'gerente', 'cajero'], true) && ! in_array($mesa->estado, ['ocupada', 'reservada'], true))
+                                            <button 
+                                                wire:click="abrirModalReservaDirecta({{ $mesa->id }})"
+                                                class="p-1 rounded-lg hover:bg-indigo-500/15 text-indigo-400 hover:text-indigo-300 transition-colors cursor-pointer"
+                                                title="Reservar esta mesa"
+                                            >
+                                                <span class="material-symbols-outlined text-[15px]">event_seat</span>
+                                            </button>
+                                        @endif
                                         <button 
                                             wire:click="abrirModalEditarMesa({{ $mesa->id }})"
-                                            class="p-1 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
+                                            class="p-1 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
                                             title="Editar Mesa"
                                         >
                                             <span class="material-symbols-outlined text-[15px]">edit</span>
                                         </button>
-                                        @if($mesa->estado === 'libre')
+                                        @if(! in_array($mesa->estado, ['ocupada', 'reservada'], true))
                                             <button 
-                                              wire:click="eliminarMesa({{ $mesa->id }})"
+                                                wire:click="eliminarMesa({{ $mesa->id }})"
                                                 wire:confirm="¿Deseas eliminar la Mesa #{{ $mesa->numero }}?"
-                                                class="p-1 rounded-lg hover:bg-error-container/20 text-on-surface-variant hover:text-error transition-colors"
+                                                class="p-1 rounded-lg hover:bg-error-container/20 text-on-surface-variant hover:text-error transition-colors cursor-pointer"
                                                 title="Eliminar Mesa"
                                             >
                                                 <span class="material-symbols-outlined text-[15px]">delete</span>
@@ -1849,6 +2061,13 @@ new class extends Component
                             <span class="material-symbols-outlined text-[20px]">add_shopping_cart</span>
                             <span>＋ Abrir Comanda</span>
                         </a>
+                        @if ($esValidaRolCentral)
+                            <button wire:click="abrirModalReservaDirecta({{ $mesaSel->id }}); $set('mesaSeleccionadaId', null)"
+                                class="col-span-2 flex h-12 items-center justify-center gap-2 rounded-2xl bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/40 text-indigo-300 text-xs font-black active:scale-95 transition cursor-pointer">
+                                <span class="material-symbols-outlined text-[18px]">event_seat</span>
+                                <span>📅 Asignar Reserva / Cliente</span>
+                            </button>
+                        @endif
                     @elseif (in_array($mesaSel->estado, ['por_limpiar', 'limpieza'], true))
                         <button wire:click="cambiarEstado({{ $mesaSel->id }}, 'libre'); $set('mesaSeleccionadaId', null)"
                             class="col-span-2 flex h-14 items-center justify-center gap-2 rounded-2xl bg-secondary text-on-secondary text-xs font-black shadow-md hover:bg-secondary-fixed-dim active:scale-95 transition cursor-pointer">
@@ -1925,6 +2144,16 @@ new class extends Component
                             <span class="material-symbols-outlined text-[18px]">cancel</span>
                             <span>Cancelar Mesa</span>
                         </button>
+                        @can('delete', App\Models\Mesa::class)
+                            @if(! in_array($mesaSel->estado, ['ocupada', 'reservada'], true))
+                                <button wire:click="eliminarMesa({{ $mesaSel->id }}); $set('mesaSeleccionadaId', null)"
+                                    wire:confirm="¿Deseas eliminar permanentemente la Mesa #{{ $mesaSel->numero }}?"
+                                    class="flex h-14 items-center justify-center gap-1.5 rounded-2xl bg-surface-container border border-error/30 text-error hover:bg-error/10 text-[11px] font-extrabold active:scale-95 transition cursor-pointer">
+                                    <span class="material-symbols-outlined text-[18px]">delete</span>
+                                    <span>Eliminar Mesa</span>
+                                </button>
+                            @endif
+                        @endcan
                     @elseif ($mesaSel->mesero_id === Auth::id())
                         <button wire:click="abrirModalCancelar({{ $mesaSel->id }}); $set('mesaSeleccionadaId', null)"
                             class="flex h-14 items-center justify-center gap-1.5 rounded-2xl bg-error-container/50 text-error text-[11px] font-extrabold active:scale-95 transition cursor-pointer">
@@ -1964,17 +2193,32 @@ new class extends Component
                 </div>
 
                 <form wire:submit="guardarMesa" class="space-y-4">
-                    <!-- Número de Mesa -->
-                    <div>
-                        <label class="block text-xs font-bold text-on-surface mb-1">Identificador / Número de Mesa *</label>
-                        <input 
-                            type="text" 
-                            wire:model="formMesa.numero" 
-                            class="w-full h-11 rounded-xl bg-surface-container-low border border-outline-variant/40 px-3.5 text-sm font-mono font-bold text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
-                            placeholder="Ej. 11, B-02, T-05"
-                            required
-                        />
-                        @error('formMesa.numero') <span class="text-xs text-error font-medium">{{ $message }}</span> @enderror
+                    <!-- Número de Mesa + Cantidad Secuencial -->
+                    <div class="grid grid-cols-1 {{ ! $mesaEditandoId ? 'sm:grid-cols-3' : '' }} gap-3">
+                        <div class="{{ ! $mesaEditandoId ? 'sm:col-span-2' : '' }}">
+                            <label class="block text-xs font-bold text-on-surface mb-1">Identificador / Número inicial *</label>
+                            <input 
+                                type="text" 
+                                wire:model="formMesa.numero" 
+                                class="w-full h-11 rounded-xl bg-surface-container-low border border-outline-variant/40 px-3.5 text-sm font-mono font-bold text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                                placeholder="Ej. 11, B-02, T-05"
+                                required
+                            />
+                            @error('formMesa.numero') <span class="text-xs text-error font-medium">{{ $message }}</span> @enderror
+                        </div>
+                        @if(! $mesaEditandoId)
+                            <div>
+                                <label class="block text-xs font-bold text-on-surface mb-1">Cantidad</label>
+                                <input 
+                                    type="number" 
+                                    min="1" 
+                                    max="20" 
+                                    wire:model="formMesa.cantidad" 
+                                    class="w-full h-11 rounded-xl bg-surface-container-low border border-outline-variant/40 px-3 text-sm font-mono font-bold text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                                />
+                                <span class="text-[10px] text-on-surface-variant">Orden consecutivo</span>
+                            </div>
+                        @endif
                     </div>
 
                     <!-- Zona del Local -->
@@ -2055,6 +2299,167 @@ new class extends Component
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+    @endif
+
+    <!-- Modal de Reservación / Asignación Directa sobre Mesa Seleccionada -->
+    @if ($modalReservaDirectaOpen)
+        @php
+            $reservasDisponiblesModal = \App\Models\Reserva::with(['zonaPreferida', 'mesas'])
+                ->whereIn('estado', ['solicitada', 'confirmada'])
+                ->whereDate('fecha', '>=', today())
+                ->orderByRaw("CASE WHEN estado = 'solicitada' THEN 0 ELSE 1 END")
+                ->orderBy('fecha')
+                ->orderBy('hora_llegada')
+                ->limit(15)
+                ->get();
+
+            $clientesSugeridosModal = mb_strlen(trim($buscarClienteReserva)) >= 2
+                ? \App\Models\Cliente::where('activo', true)
+                    ->where(function ($q) {
+                        $term = '%'.trim($buscarClienteReserva).'%';
+                        $q->where('nombre', 'like', $term)->orWhere('telefono', 'like', $term);
+                    })
+                    ->limit(5)
+                    ->get()
+                : collect();
+        @endphp
+        <div x-data @keydown.escape.window="$wire.set('modalReservaDirectaOpen', false)" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim/70 backdrop-blur-sm animate-fade-in">
+            <div role="dialog" aria-modal="true" class="w-full max-w-lg rounded-3xl bg-surface-container-lowest p-6 shadow-2xl border border-outline-variant/30 space-y-4 max-h-[90vh] overflow-y-auto">
+                <div class="flex items-center justify-between border-b border-outline-variant/20 pb-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center">
+                            <span class="material-symbols-outlined text-[20px]">event_seat</span>
+                        </div>
+                        <div>
+                            <h3 class="text-base font-extrabold text-on-surface">Mesa #{{ $mesaReservaDirectaNumero }} · Zona {{ ucfirst($mesaReservaDirectaZona) }}</h3>
+                            <p class="text-[11px] text-on-surface-variant">Capacidad: {{ $mesaReservaDirectaCapacidad }} pax · Asigna reserva o cliente</p>
+                        </div>
+                    </div>
+                    <button type="button" wire:click="$set('modalReservaDirectaOpen', false)" class="p-1.5 rounded-full text-on-surface-variant hover:text-on-surface cursor-pointer">
+                        <span class="material-symbols-outlined text-[20px]">close</span>
+                    </button>
+                </div>
+
+                <!-- Pestañas rápidas -->
+                <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-surface-container">
+                    <button type="button" wire:click="$set('tabReservaMesa', 'reservas_hoy')" class="py-2 rounded-xl text-xs font-extrabold transition cursor-pointer {{ $tabReservaMesa === 'reservas_hoy' ? 'bg-primary text-on-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface' }}">
+                        Reservas ({{ $reservasDisponiblesModal->count() }})
+                    </button>
+                    <button type="button" wire:click="$set('tabReservaMesa', 'cliente_nuevo')" class="py-2 rounded-xl text-xs font-extrabold transition cursor-pointer {{ $tabReservaMesa === 'cliente_nuevo' ? 'bg-primary text-on-primary shadow-sm' : 'text-on-surface-variant hover:text-on-surface' }}">
+                        Cliente / Nueva Reserva
+                    </button>
+                </div>
+
+                @if($tabReservaMesa === 'reservas_hoy')
+                    <div class="space-y-2.5">
+                        @forelse($reservasDisponiblesModal as $resItem)
+                            @php
+                                $coincideZona = $resItem->zonaPreferida && strtolower($resItem->zonaPreferida->slug) === strtolower($mesaReservaDirectaZona);
+                            @endphp
+                            <div class="p-3 rounded-2xl bg-surface-container-low border {{ $coincideZona ? 'border-emerald-500/40' : 'border-outline-variant/25' }} space-y-2">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div>
+                                        <p class="text-xs font-extrabold text-on-surface">{{ $resItem->nombre_contacto }}</p>
+                                        <p class="text-[11px] text-on-surface-variant font-mono">
+                                            📅 {{ $resItem->fecha?->format('d/m') }} · ⏰ {{ substr((string) $resItem->hora_llegada, 0, 5) }} · 👥 {{ $resItem->personas }} pax
+                                        </p>
+                                    </div>
+                                    <div class="flex flex-col items-end gap-1">
+                                        <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase {{ $resItem->estado === 'solicitada' ? 'bg-amber-500/20 text-amber-400' : 'bg-emerald-500/20 text-emerald-400' }}">
+                                            {{ $resItem->estado === 'solicitada' ? 'Pre-reserva' : 'Confirmada' }}
+                                        </span>
+                                        @if($resItem->zonaPreferida)
+                                            <span class="text-[9px] font-bold {{ $coincideZona ? 'text-emerald-400' : 'text-on-surface-variant' }}">
+                                                Zona: {{ $resItem->zonaPreferida->nombre }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2 pt-1">
+                                    <button type="button" wire:click="asignarReservaExistenteAMesa({{ $resItem->id }}, false)" class="py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer">
+                                        ✓ Asignar y Confirmar
+                                    </button>
+                                    <button type="button" wire:click="asignarReservaExistenteAMesa({{ $resItem->id }}, true)" class="py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer">
+                                        🍽️ Sentar en POS
+                                    </button>
+                                </div>
+                            </div>
+                        @empty
+                            <div class="p-5 text-center rounded-2xl bg-surface-container-low border border-outline-variant/20 space-y-2">
+                                <p class="text-xs font-bold text-on-surface">No hay reservas pendientes o activas para asignar.</p>
+                                <button type="button" wire:click="$set('tabReservaMesa', 'cliente_nuevo')" class="px-3 py-1.5 rounded-xl bg-primary text-on-primary text-xs font-bold cursor-pointer">
+                                    Crear nueva reserva en Mesa #{{ $mesaReservaDirectaNumero }}
+                                </button>
+                            </div>
+                        @endforelse
+                    </div>
+                @else
+                    <form wire:submit="guardarReservaDirecta" class="space-y-3">
+                        <!-- Buscador rápido de cliente registrado -->
+                        <div>
+                            <label class="block text-[11px] font-bold text-on-surface-variant mb-1">Buscar cliente registrado (opcional)</label>
+                            <input type="text" wire:model.live.debounce.250ms="buscarClienteReserva" placeholder="Escribe nombre o WhatsApp para autocompletar..." class="w-full h-9 rounded-xl bg-surface-container border border-outline-variant/40 px-3 text-xs text-on-surface" />
+                            @if($clientesSugeridosModal->isNotEmpty())
+                                <div class="mt-1.5 rounded-xl bg-surface-container border border-outline-variant/30 divide-y divide-outline-variant/20 overflow-hidden">
+                                    @foreach($clientesSugeridosModal as $cliSug)
+                                        <button type="button" wire:click="seleccionarClienteParaReserva({{ $cliSug->id }})" class="w-full px-3 py-2 text-left text-xs hover:bg-primary/10 flex items-center justify-between cursor-pointer">
+                                            <span class="font-bold text-on-surface">{{ $cliSug->nombre }}</span>
+                                            <span class="text-[11px] font-mono text-on-surface-variant">{{ $cliSug->telefono ?: 'Sin tel.' }}</span>
+                                        </button>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-on-surface-variant mb-1">Nombre del Comensal *</label>
+                            <input type="text" wire:model="formReservaDirecta.nombre_contacto" placeholder="Ej. Valentina Gómez" class="w-full h-10 rounded-xl bg-surface-container-low border border-outline-variant/40 px-3 text-xs text-on-surface" required />
+                            @error('formReservaDirecta.nombre_contacto') <span class="text-[11px] text-error">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-on-surface-variant mb-1">Teléfono WhatsApp *</label>
+                            <input type="tel" wire:model="formReservaDirecta.telefono_contacto" placeholder="Ej. 3001234567" class="w-full h-10 rounded-xl bg-surface-container-low border border-outline-variant/40 px-3 text-xs text-on-surface" required />
+                            @error('formReservaDirecta.telefono_contacto') <span class="text-[11px] text-error">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label class="block text-xs font-bold text-on-surface-variant mb-1">Fecha *</label>
+                                <input type="date" wire:model="formReservaDirecta.fecha" class="w-full h-10 rounded-xl bg-surface-container-low border border-outline-variant/40 px-2 text-xs text-on-surface" required />
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-on-surface-variant mb-1">Hora *</label>
+                                <input type="time" wire:model="formReservaDirecta.hora_llegada" class="w-full h-10 rounded-xl bg-surface-container-low border border-outline-variant/40 px-2 text-xs text-on-surface" required />
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-on-surface-variant mb-1">Personas *</label>
+                                <input type="number" min="1" max="30" wire:model="formReservaDirecta.personas" class="w-full h-10 rounded-xl bg-surface-container-low border border-outline-variant/40 px-2 text-xs font-mono font-bold text-on-surface" required />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-on-surface-variant mb-1">Notas (Opcional)</label>
+                            <input type="text" wire:model="formReservaDirecta.notas" placeholder="Celebración, silla de bebé..." class="w-full h-10 rounded-xl bg-surface-container-low border border-outline-variant/40 px-3 text-xs text-on-surface" />
+                        </div>
+
+                        <label class="flex items-center gap-2 pt-1 cursor-pointer">
+                            <input type="checkbox" wire:model="formReservaDirecta.confirmar_ahora" class="rounded border-outline-variant text-primary h-4 w-4" />
+                            <span class="text-xs font-semibold text-on-surface">Confirmar inmediatamente y enviar WhatsApp al cliente</span>
+                        </label>
+
+                        <div class="pt-3 border-t border-outline-variant/20 flex justify-end gap-2">
+                            <button type="button" wire:click="$set('modalReservaDirectaOpen', false)" class="h-10 px-4 rounded-xl text-xs font-bold bg-surface-container text-on-surface-variant cursor-pointer">
+                                Cancelar
+                            </button>
+                            <button type="submit" class="h-10 px-5 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm cursor-pointer">
+                                Guardar Reserva
+                            </button>
+                        </div>
+                    </form>
+                @endif
             </div>
         </div>
     @endif

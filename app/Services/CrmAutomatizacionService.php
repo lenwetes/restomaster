@@ -6,6 +6,8 @@ use App\Jobs\DespacharMensajeCrmJob;
 use App\Models\Cliente;
 use App\Models\CrmAutomatizacion;
 use App\Models\CrmConfiguracion;
+use App\Models\CrmConversacion;
+use App\Models\CrmMensaje;
 use App\Models\Pedido;
 use App\Models\Reserva;
 use Carbon\Carbon;
@@ -129,43 +131,158 @@ class CrmAutomatizacionService
             ->where('evento_disparador', 'reserva_confirmada')
             ->first();
 
-        if (! $automatizacion) {
-            return;
-        }
+        $telefonoCliente = $reserva->cliente !== null ? (string) ($reserva->cliente->telefono ?? '') : '';
+        $telefono = trim((string) ($reserva->telefono_contacto ?: $telefonoCliente));
+        $reserva->loadMissing('mesas');
 
-        $telefono = $reserva->telefono_contacto ?: $reserva->cliente?->telefono;
-        if (empty($telefono)) {
-            return;
-        }
-
-        $mesaNombre = $reserva->mesas->pluck('numero')->implode(', ') ?: 'Asignada al llegar';
+        $mesaNombre = $reserva->mesas->pluck('numero')->map(fn ($n) => "#{$n}")->implode(', ') ?: 'Asignada al llegar';
         $nombreCliente = $reserva->nombre_contacto ?: ($reserva->cliente?->nombre ?: 'Estimado Cliente');
+        $nombreRestaurante = (string) config('app.name', 'RestoMaster');
 
         $variables = [
             'nombre' => $nombreCliente,
-            'restaurante' => 'RestoMaster',
+            'restaurante' => $nombreRestaurante,
             'fecha_reserva' => Carbon::parse($reserva->fecha)->format('d/m/Y'),
-            'hora_reserva' => substr($reserva->hora_llegada, 0, 5),
+            'hora_reserva' => substr((string) $reserva->hora_llegada, 0, 5),
             'personas' => $reserva->personas,
             'mesa' => $mesaNombre,
         ];
 
-        $plantilla = $automatizacion->plantillaWhatsapp;
+        $plantilla = $automatizacion?->plantillaWhatsapp;
         $contenido = $plantilla
             ? $plantilla->renderizar($variables)
-            : "¡Hola {$nombreCliente}! Tu reserva en RestoMaster el {$variables['fecha_reserva']} a las {$variables['hora_reserva']} está confirmada.";
+            : "✅ *¡Tu reserva #{$reserva->id} ha sido CONFIRMADA!*\n\n"
+                ."Hola {$nombreCliente}, el equipo de *{$nombreRestaurante}* confirmó tu mesa:\n"
+                ."• 📅 Fecha: {$variables['fecha_reserva']}\n"
+                ."• ⏰ Hora: {$variables['hora_reserva']}\n"
+                ."• 👥 Comensales: {$variables['personas']} personas\n"
+                ."• 📍 Mesa asignada: {$mesaNombre}\n\n"
+                .'¡Te esperamos!';
 
-        dispatch(new DespacharMensajeCrmJob(
-            canal: 'whatsapp',
-            destinatario: $telefono,
-            contenido: $contenido,
-            templateName: $plantilla?->whatsapp_template_name,
-            templateParams: [$nombreCliente, $variables['fecha_reserva'], $variables['hora_reserva'], $mesaNombre],
-            clienteId: $reserva->cliente_id,
-            reservaId: $reserva->id,
-            automatizacionId: $automatizacion->id,
-            sucursalId: $reserva->sucursal_id
-        ));
+        // 1. Publicar mensaje automático en el chat CRM asociado (Web Chat o WhatsApp Inbox)
+        $conversacion = $this->resolverConversacionDeReserva($reserva, $telefono);
+        if ($conversacion) {
+            CrmMensaje::create([
+                'crm_conversacion_id' => $conversacion->id,
+                'emisor' => 'bot',
+                'contenido' => $contenido,
+                'canal_origen' => $conversacion->canal,
+                'estado_entrega' => 'enviado',
+                'metadata_ia' => [
+                    'motivo' => 'reserva_confirmada_automatica',
+                    'reserva_id' => $reserva->id,
+                ],
+            ]);
+
+            $conversacion->update([
+                'ultimo_mensaje_texto' => $contenido,
+                'ultimo_mensaje_at' => now(),
+                'no_leidos_cliente' => $conversacion->no_leidos_cliente + 1,
+            ]);
+        }
+
+        // 2. Despachar notificación automática por WhatsApp siempre que exista un número telefónico válido
+        $soloDigitos = preg_replace('/[^\d]/', '', $telefono);
+        if (is_string($soloDigitos) && strlen($soloDigitos) >= 7) {
+            dispatch(new DespacharMensajeCrmJob(
+                canal: 'whatsapp',
+                destinatario: $telefono,
+                contenido: $contenido,
+                templateName: $plantilla?->whatsapp_template_name,
+                templateParams: [$nombreCliente, $variables['fecha_reserva'], $variables['hora_reserva'], $mesaNombre],
+                clienteId: $reserva->cliente_id,
+                reservaId: $reserva->id,
+                automatizacionId: $automatizacion?->id,
+                sucursalId: $reserva->sucursal_id
+            ));
+        }
+    }
+
+    /**
+     * Notifica automáticamente al cliente cuando una pre-reservación es rechazada/no disponible.
+     */
+    public function procesarRechazoReserva(Reserva $reserva, ?string $motivo = null): void
+    {
+        $clienteModel = $reserva->cliente;
+        $telefonoCliente = $clienteModel instanceof Cliente ? (string) ($clienteModel->telefono ?? '') : '';
+        $telefono = trim((string) ($reserva->telefono_contacto ?: $telefonoCliente));
+        $nombreCliente = $reserva->nombre_contacto ?: ($clienteModel instanceof Cliente ? $clienteModel->nombre : 'Estimado Cliente');
+        $nombreRestaurante = (string) config('app.name', 'RestoMaster');
+        $fechaFmt = Carbon::parse($reserva->fecha)->format('d/m/Y');
+        $horaFmt = substr((string) $reserva->hora_llegada, 0, 5);
+
+        $contenido = "Hola {$nombreCliente}, lamentablemente no pudimos confirmar tu pre-reservación #{$reserva->id} en *{$nombreRestaurante}* para el *{$fechaFmt}* a las *{$horaFmt}* ({$reserva->personas} personas)."
+            .(! empty($motivo) ? "\n\nMotivo: {$motivo}" : '')
+            ."\n\nSi deseas reprogramar en otro horario, respóndenos por este medio y con gusto te ayudamos.";
+
+        $conversacion = $this->resolverConversacionDeReserva($reserva, $telefono);
+        if ($conversacion) {
+            CrmMensaje::create([
+                'crm_conversacion_id' => $conversacion->id,
+                'emisor' => 'bot',
+                'contenido' => $contenido,
+                'canal_origen' => $conversacion->canal,
+                'estado_entrega' => 'enviado',
+                'metadata_ia' => [
+                    'motivo' => 'reserva_rechazada_automatica',
+                    'reserva_id' => $reserva->id,
+                ],
+            ]);
+
+            $conversacion->update([
+                'ultimo_mensaje_texto' => $contenido,
+                'ultimo_mensaje_at' => now(),
+                'no_leidos_cliente' => $conversacion->no_leidos_cliente + 1,
+            ]);
+        }
+
+        $soloDigitos = preg_replace('/[^\d]/', '', $telefono);
+        if (is_string($soloDigitos) && strlen($soloDigitos) >= 7) {
+            dispatch(new DespacharMensajeCrmJob(
+                canal: 'whatsapp',
+                destinatario: $telefono,
+                contenido: $contenido,
+                clienteId: $reserva->cliente_id,
+                reservaId: $reserva->id,
+                sucursalId: $reserva->sucursal_id,
+            ));
+        }
+    }
+
+    /**
+     * Localiza la conversación CRM (web o whatsapp) desde la que se originó la pre-reservación.
+     */
+    protected function resolverConversacionDeReserva(Reserva $reserva, string $telefono): ?CrmConversacion
+    {
+        if (! empty($reserva->notas) && preg_match('/\[conv:(\d+)\]/', (string) $reserva->notas, $m)) {
+            $conv = CrmConversacion::find((int) $m[1]);
+            if ($conv) {
+                return $conv;
+            }
+        }
+
+        if ($reserva->cliente_id) {
+            $conv = CrmConversacion::where('cliente_id', $reserva->cliente_id)
+                ->latest('updated_at')
+                ->first();
+            if ($conv) {
+                return $conv;
+            }
+        }
+
+        $soloDigitos = preg_replace('/[^\d]/', '', $telefono);
+        if (is_string($soloDigitos) && strlen($soloDigitos) >= 7) {
+            return CrmConversacion::where('canal', 'whatsapp')
+                ->where(function ($q) use ($telefono, $soloDigitos) {
+                    $q->where('identificador_remoto', $telefono)
+                        ->orWhere('identificador_remoto', $soloDigitos)
+                        ->orWhere('identificador_remoto', 'like', "%{$soloDigitos}");
+                })
+                ->latest('updated_at')
+                ->first();
+        }
+
+        return null;
     }
 
     /**

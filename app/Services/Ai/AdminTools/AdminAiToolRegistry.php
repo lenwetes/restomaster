@@ -3,6 +3,7 @@
 namespace App\Services\Ai\AdminTools;
 
 use App\Models\Categoria;
+use App\Models\CrmAutomatizacion;
 use App\Models\Insumo;
 use App\Models\Producto;
 use App\Models\Proveedor;
@@ -31,8 +32,9 @@ class AdminAiToolRegistry
         ProveedorTool $proveedorTool,
         PersonalTool $personalTool,
         RecetaTool $recetaTool,
+        AutomatizacionTool $automatizacionTool,
     ) {
-        foreach ([$menuTool, $inventarioTool, $salonTool, $proveedorTool, $personalTool, $recetaTool] as $tool) {
+        foreach ([$menuTool, $inventarioTool, $salonTool, $proveedorTool, $personalTool, $recetaTool, $automatizacionTool] as $tool) {
             $this->tools[$tool->name()] = $tool;
         }
     }
@@ -319,6 +321,11 @@ class AdminAiToolRegistry
             $prov = Proveedor::find($id);
             if ($prov) {
                 app(ProveedorService::class)->desactivar($prov);
+            }
+        } elseif ($tipo === 'crm_automatizacion') {
+            $auto = CrmAutomatizacion::find($id);
+            if ($auto) {
+                $auto->update(['activa' => false]);
             }
         } elseif ($tipo === 'usuario') {
             if (! $usuario->isAdmin()) {

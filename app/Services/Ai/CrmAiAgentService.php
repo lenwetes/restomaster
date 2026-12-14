@@ -6,8 +6,10 @@ use App\Models\Cliente;
 use App\Models\CrmConfiguracion;
 use App\Models\CrmConversacion;
 use App\Models\CrmIaPlantillaPrivilegio;
+use App\Models\NotificacionUsuario;
 use App\Models\Reserva;
 use App\Models\Sucursal;
+use App\Models\User;
 use App\Services\MenuService;
 use App\Services\ReservaService;
 use Carbon\Carbon;
@@ -729,7 +731,10 @@ class CrmAiAgentService
 
         $telefonoFinal = $datos['telefono'] ?: ($telefono ?: ($cliente?->telefono ?: 'Canal Web'));
 
-        // La reserva se agenda en estado 'solicitada' sin confirmarse automáticamente
+        $convTag = $conversacion ? " [conv:{$conversacion->id}]" : '';
+
+        // La reserva desde chat SIEMPRE entra como PRE-RESERVACIÓN ('solicitada')
+        // hasta que el administrador la confirme y dispare el mensaje automático.
         $reserva = $reservaService->crear([
             'sucursal_id' => $sucursalFinal,
             'cliente_id' => $cliente?->id,
@@ -739,10 +744,10 @@ class CrmAiAgentService
             'hora_llegada' => $datos['hora'],
             'personas' => (int) $datos['personas'],
             'duracion_min' => 120,
-            'notas' => 'Reserva agendada por IA Concierge desde el chat (pendiente de confirmación por el restaurante).',
+            'notas' => "Pre-reservación automática desde chat IA (pendiente de confirmación por el administrador).{$convTag}",
         ], 'ia_concierge');
 
-        $mesaTexto = 'Asignación al ser confirmada en el restaurante';
+        $mesaTexto = 'Por asignar al confirmar el administrador';
 
         // Actualizar el nombre de contacto en la conversación si aún era genérico
         if ($conversacion && $datos['nombre']) {
@@ -752,23 +757,43 @@ class CrmAiAgentService
             }
         }
 
+        // Notificar a los administradores/gerentes activos para que confirmen la pre-reservación
+        $admins = User::where('activo', true)
+            ->whereHas('role', fn ($q) => $q->whereIn('slug', ['admin', 'gerente']))
+            ->get(['id']);
+
+        foreach ($admins as $adminUser) {
+            NotificacionUsuario::create([
+                'user_id' => $adminUser->id,
+                'tipo' => 'reserva_pendiente',
+                'titulo' => "Nueva pre-reservación #{$reserva->id} desde Chat",
+                'cuerpo' => "{$datos['nombre']} solicita mesa para {$datos['personas']} personas el {$datos['fecha']} a las {$datos['hora']}. Confírmala en Reservas para enviar el mensaje automático.",
+                'datos' => [
+                    'reserva_id' => $reserva->id,
+                    'url' => '/reservas?estado=solicitadas_pendientes',
+                ],
+                'leida' => false,
+                'created_at' => now(),
+            ]);
+        }
+
         $esHoy = $datos['fecha'] === today()->toDateString();
         $esManana = $datos['fecha'] === today()->addDay()->toDateString();
         $fechaDesc = $esHoy ? "Hoy ({$datos['fecha']})" : ($esManana ? "Mañana ({$datos['fecha']})" : $datos['fecha']);
 
         $horaFormatted = Carbon::createFromFormat('H:i', $datos['hora'])->format('g:i A');
 
-        $texto = "📅 **¡Tu reserva ha sido agendada con éxito!**\n".
+        $texto = "⏳ **¡Tu pre-reservación ha sido registrada automáticamente!**\n".
             "━━━━━━━━━━━━━━━━━━━━━━\n".
-            "📋 **Detalles de la Reserva (#{$reserva->id}):**\n".
+            "📋 **Resumen de Pre-reservación (#{$reserva->id}):**\n".
             "• 👤 **Titular:** {$datos['nombre']}\n".
             "• 👥 **Comensales:** {$datos['personas']} personas\n".
             "• 📅 **Fecha:** {$fechaDesc}\n".
             "• ⏰ **Hora:** {$horaFormatted}\n".
-            "• 📌 **Estado:** Agendada (Pendiente de confirmación)\n".
+            "• 📌 **Estado:** Pre-reservación (Pendiente de confirmación)\n".
             "• 📍 **Mesa:** {$mesaTexto}\n".
             "━━━━━━━━━━━━━━━━━━━━━━\n".
-            'Tu solicitud ha sido registrada en nuestro sistema de reservas. El equipo de RestoMaster revisará la disponibilidad y confirmará tu mesa a la brevedad. Si necesitas modificar algún detalle, solo avísanos por este chat.';
+            'Nuestro administrador revisará tu solicitud en breve. En cuanto sea confirmada, recibirás un **mensaje automático de confirmación** con tu mesa asignada.';
 
         return [
             'texto' => $texto,

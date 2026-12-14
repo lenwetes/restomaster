@@ -6,6 +6,74 @@
 ---
 
 ## Última Actualización
+2026-12-14 | Antigravity | 🧹 **MODAL DE MESA CON RESERVAS POR ZONA, MODO SEDE ÚNICA Y LIMPIEZA TOTAL (ESTADO 0 ESTRICTO):**
+- **1. Modal de Mesa Mejorado (`resources/views/livewire/mesas/index.blade.php`):**
+  - Añadido botón `📅 Asignar Reserva / Cliente` dentro del modal de mesa con 2 pestañas rápidas: **Reservas** (priorizando zona y permitiendo *Asignar y Confirmar* o *Sentar en POS* en 1 clic) y **Cliente / Nueva Reserva** (buscador de clientes o registro rápido).
+  - Conservado `❌ Cancelar Mesa` para cancelar pedidos espontáneos/emergencias y añadido `🗑️ Eliminar Mesa` para Admin en mesas libres.
+- **2. Selector de Zona Preferida en Reservas Públicas (`ReservaPublicaController.php` + `resources/views/reservas/crear.blade.php`):**
+  - El comensal puede elegir la zona preferida (*Salón, Terraza, Barra, VIP...*) al enviar su pre-reservación.
+- **3. Modo Sede Única + Limpieza Total (`EstadoCeroOperativoCommand.php` — `estado_cero_estricto_v2`):**
+  - Consolidado a 1 sola sede principal, conservando únicamente usuario `admin` (1), platos/productos (71), inventario base (29), mesas libres (21) y zonas (4); purgado todo lo demás (usuarios no admin, pedidos, caja, DIAN, clientes, reservas, chats, CxP, proveedores) evitando `TRUNCATE CASCADE` sobre `insumos`.
+- **4. Verificación:**
+  - `EstadoCeroOperativoCommandTest` + `GestionMesasYReservaDirectaTest` + `ChatsEnVivoYPreReservasWebTest` (**5/5 pruebas, 35 aserciones**), `Pint`, `PHPStan` (0 errores) y `npm run build`.
+
+---
+
+## Actualización previa
+2026-12-14 | Antigravity | 🪑 **MEJORA GESTIÓN DE MESAS: ORDEN NATURAL, CREACIÓN SECUENCIAL, ELIMINACIÓN LIMPIA Y RESERVA DIRECTA:**
+- **1. Orden natural y creación ordenada (`resources/views/livewire/mesas/index.blade.php`):**
+  - Cambiado `orderBy('numero')` lexicográfico por ordenamiento natural (`SORT_NATURAL | SORT_FLAG_CASE`: `1, 2, 3, ..., 10, 11`).
+  - `abrirModalNuevaMesa()` sugiere el menor número libre consecutivo de la sucursal y permite crear de 1 a 20 mesas secuenciales en un clic.
+- **2. Eliminación sin bloqueos históricos (`app/Services/MesaService.php` + `mesas/index.blade.php`):**
+  - `eliminarMesa()` solo bloquea si hay pedidos activos o reservas activas/pendientes (`solicitada`, `confirmada`, `llego`), desvinculando automáticamente reservas históricas finalizadas/canceladas.
+  - Botón eliminar visible en todas las mesas no ocupadas ni reservadas (`libre`, `disponible`, `por_limpiar`).
+- **3. Reservación directa desde la tarjeta de mesa (`mesas/index.blade.php`):**
+  - Añadido botón `event_seat` ("Reservar esta mesa") y modal rápido `abrirModalReservaDirecta` / `guardarReservaDirecta` para `admin`, `gerente` y `cajero`, con opción de confirmar inmediatamente y despachar WhatsApp automático.
+- **4. Verificación:**
+  - `tests/Feature/GestionMesasYReservaDirectaTest.php`, `Laravel Pint`, `PHPStan` y `npm run build`.
+
+---
+
+## Actualización previa
+2026-12-14 | Antigravity | 💬 **PANTALLA EXCLUSIVA CHATS EN VIVO (/chats) + PRE-RESERVACIONES WEB CON NOTIFICACIÓN:**
+- **1. Pantalla Independiente de Chats en Vivo (`resources/views/livewire/chats/index.blade.php` + ruta `/chats`):**
+  - Interfaz dedicada de 3 columnas (Bandeja omnicanal WhatsApp/Web, Hilo en vivo con toggle IA↔Humano y respuestas rápidas, y Panel Operativo puente a Pedidos/POS, Reservas y Habeas Data).
+  - Enlace directo con badge de mensajes sin leer en `navigation.blade.php` (escritorio + móvil) y en Command Palette `Ctrl+K`.
+  - Pre-carga automática del cliente en `pos/terminal.blade.php` al saltar desde `/chats` (`?cliente_id=`/`?nombre=`/`?telefono=`).
+- **2. Pre-reservaciones Web con Notificación Confirmar/Rechazar:**
+  - `ReservaPublicaController.php` y `resources/views/reservas/crear.blade.php`: toda reserva desde la web entra como **Pre-reservación** (`solicitada`), notifica inmediatamente a `admin`/`gerente` en `NotificacionUsuario` con link a `/reservas?estado=solicitadas_pendientes` y envía acuse por WhatsApp.
+  - `CrmAutomatizacionService::procesarRechazoReserva()` + `ReservaService::cancelar()`: al rechazar una pre-reservación se envía automáticamente aviso al cliente por Chat y WhatsApp.
+  - `reservas/index.blade.php`: soporta `?estado=solicitadas_pendientes` desde la campana de notificaciones.
+- **3. Verificación:**
+  - `tests/Feature/ChatsEnVivoYPreReservasWebTest.php`, `Laravel Pint`, `PHPStan` (nivel 5) y `npm run build`.
+
+---
+
+## Actualización previa
+2026-12-14 | Antigravity | 📅 **PRE-RESERVACIÓN AUTOMÁTICA DESDE CHAT + CONFIRMACIÓN AUTOMÁTICA AL APROBAR EL ADMIN:**
+- **1. Pre-reservación automática (`app/Services/Ai/CrmAiAgentService.php`):**
+  - Las reservas iniciadas desde chat IA (Web/WhatsApp) se registran explícitamente como **Pre-reservación** (`estado = 'solicitada'`, sin bloquear mesa), etiquetan `[conv:ID]` en notas y generan `NotificacionUsuario` inmediata para administradores/gerentes.
+- **2. Mensaje automático garantizado al confirmar (`app/Services/CrmAutomatizacionService.php`):**
+  - `procesarConfirmacionReserva()` ya no depende de que exista una regla `CrmAutomatizacion` previa; al confirmar el administrador, publica automáticamente el mensaje de confirmación con la mesa asignada en la `CrmConversacion` del cliente y despacha la notificación por WhatsApp (`DespacharMensajeCrmJob`).
+- **3. Verificación:**
+  - `tests/Feature/ChatPreReservacionConfirmacionTest.php`, `Laravel Pint` y `PHPStan`.
+
+---
+
+## Actualización previa
+2026-12-14 | Antigravity | 🚀 **CIERRE 100% PLAN SUPER ASISTENTE OPERATIVO IA (AUTOMATIZACIONES CRM + FASE 4 PROACTIVA Y MULTIMODAL):**
+- **1. Automatizaciones CRM (`AutomatizacionTool.php`):**
+  - Integra `AutomatizacionIaGeneratorService` en el registro de herramientas del Copiloto con borrador editable, confirmación humana y soft-undo (desactivación segura).
+- **2. Briefing Proactivo del Administrador (`AdminAiBriefingService.php`):**
+  - Alertas en vivo dentro del Copiloto (`Ctrl+K`) para insumos en stock crítico, facturas CxP vencidas/por vencer hoy, platos con Food Cost > 35% y clientes con WhatsApp pendientes de Habeas Data, con botones 1-clic.
+- **3. Importador Asistido por Lotes Multimodal/Texto (`AdminAiBatchImportService.php` + `copilot-drawer.blade.php`):**
+  - Permite importar hasta 50 platos o insumos por lote pegando texto o subiendo foto de carta/factura (Gemini Vision), con tabla de previsualización editable, selección por ítem y confirmación atómica idempotente.
+- **4. Verificación:**
+  - `tests/Feature/Ai/AdminAiSuperAssistantTest.php` ampliado (8 pruebas), `Laravel Pint`, `PHPStan` (nivel 5) y `npm run build`.
+
+---
+
+## Actualización previa
 2026-12-10 | Antigravity | 🛡️ **CORRECCIÓN LEGAL HABEAS DATA (LEY 1581 DE 2012) — DOUBLE OPT-IN VÍA WHATSAPP DEL CLIENTE:**
 - **1. Servicio y Página Pública Firmada:**
   - `app/Services/HabeasDataService.php`: genera enlaces firmados temporales (7 días), envía solicitud automática al WhatsApp del cliente (`CrmWhatsAppService`) y registra su decisión directa con IP, canal y auditoría inmutable (`AuditoriaService`).

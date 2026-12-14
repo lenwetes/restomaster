@@ -198,6 +198,21 @@ new class extends Component
             }
         }
 
+        // Pre-carga rápida desde pantalla exclusiva de Chats en Vivo (/chats)
+        $clienteIdParam = (int) request()->query('cliente_id', 0);
+        if ($clienteIdParam > 0) {
+            $this->seleccionarCliente($clienteIdParam);
+        } else {
+            $nombreParam = trim((string) request()->query('nombre', ''));
+            $telParam = trim((string) request()->query('telefono', ''));
+            if ($nombreParam !== '') {
+                $this->nombreCliente = $nombreParam;
+            }
+            if ($telParam !== '') {
+                $this->telefonoCliente = $telParam;
+            }
+        }
+
         $this->verificarAvisoTurnoSemanal();
     }
 

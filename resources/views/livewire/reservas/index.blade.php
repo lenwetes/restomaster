@@ -60,6 +60,12 @@ new class () extends Component {
         $this->mesActual = (int) $hoy->month;
         $this->anioActual = (int) $hoy->year;
         $this->crearForm['fecha'] = $hoy->toDateString();
+
+        $estadoQuery = (string) request()->query('estado', '');
+        if ($estadoQuery === 'solicitadas_pendientes') {
+            $this->filtrarEstado = 'solicitadas_pendientes';
+            $this->modoVista = 'diario';
+        }
     }
 
     public function cambiarFecha(): void

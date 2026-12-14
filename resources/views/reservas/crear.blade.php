@@ -21,12 +21,12 @@
                     <span class="material-symbols-outlined text-4xl">task_alt</span>
                 </div>
                 <div class="space-y-2">
-                    <span class="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-[11px] font-black uppercase tracking-wider font-mono border border-emerald-500/20">
-                        Solicitud Confirmada
+                    <span class="px-3 py-1 rounded-full bg-amber-500/15 text-amber-400 text-[11px] font-black uppercase tracking-wider font-mono border border-amber-500/30">
+                        Pre-reservación · Pendiente de Confirmación
                     </span>
-                    <h2 class="text-2xl sm:text-3xl font-black text-white">¡Solicitud de Reserva Registrada!</h2>
+                    <h2 class="text-2xl sm:text-3xl font-black text-white">¡Pre-reservación Registrada!</h2>
                     <p class="text-xs sm:text-sm text-[#c4a89e] max-w-md mx-auto leading-relaxed">
-                        Hemos recibido tu solicitud para el día <span class="text-[#e8a020] font-black font-mono">{{ $fecha }}</span>. Nuestro anfitrión te contactará vía WhatsApp para reconfirmar la asignación de tu mesa.
+                        Hemos recibido tu pre-reservación para el día <span class="text-[#e8a020] font-black font-mono">{{ $fecha }}</span>. Nuestro equipo revisará la disponibilidad y recibirás un <strong>mensaje automático por WhatsApp</strong> en cuanto sea confirmada.
                     </p>
                 </div>
 
@@ -164,6 +164,28 @@
                                 <p class="text-xs text-rose-400 font-bold">{{ $message }}</p>
                             @enderror
                         </div>
+
+                        <!-- Selector de Zona Preferida (Salón, Terraza, Barra, VIP...) -->
+                        @if(isset($zonas) && $zonas->isNotEmpty())
+                            <div class="space-y-3 pt-4 border-t border-[#432f26]/60">
+                                <div class="flex items-center gap-2.5 text-[#e8a020]">
+                                    <span class="material-symbols-outlined text-[22px]">table_restaurant</span>
+                                    <h2 class="text-sm font-black uppercase tracking-wider text-white">Zona Preferida (Opcional)</h2>
+                                </div>
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                    <label class="relative flex flex-col p-3 rounded-2xl border text-center border-[#432f26] bg-[#261a15] hover:border-[#e8a020] cursor-pointer has-[:checked]:bg-[#e8a020] has-[:checked]:border-[#e8a020] has-[:checked]:text-[#140e0b] transition-all">
+                                        <input type="radio" name="zona_preferida_id" value="" checked class="sr-only" />
+                                        <span class="text-xs font-black">Cualquier Zona</span>
+                                    </label>
+                                    @foreach($zonas as $zonaOpt)
+                                        <label class="relative flex flex-col p-3 rounded-2xl border text-center border-[#432f26] bg-[#261a15] hover:border-[#e8a020] cursor-pointer has-[:checked]:bg-[#e8a020] has-[:checked]:border-[#e8a020] has-[:checked]:text-[#140e0b] transition-all">
+                                            <input type="radio" name="zona_preferida_id" value="{{ $zonaOpt->id }}" class="sr-only" />
+                                            <span class="text-xs font-black">{{ $zonaOpt->nombre }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
 
                         <!-- PASO 3: Datos del Cliente & Ocasión -->
                         <div class="space-y-4 pt-6 border-t border-[#432f26]/60">

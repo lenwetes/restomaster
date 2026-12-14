@@ -1,13 +1,15 @@
 <?php
 
-use App\Models\Encuesta;
-use App\Models\Promocion;
-
+use App\Services\Ai\AdminTools\AdminAiBatchImportService;
+use App\Services\Ai\AdminTools\AdminAiBriefingService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\On;
 use Livewire\Volt\Component;
+use Livewire\WithFileUploads;
 
 new class () extends Component {
+    use WithFileUploads;
+
     public bool $abierto = false;
 
     public string $input = '';
@@ -22,9 +24,29 @@ new class () extends Component {
     /** @var array<string, mixed> */
     public array $perfilRol = [];
 
+    /** @var array<string, mixed> */
+    public array $briefing = [];
+
+    public bool $mostrarBriefing = false;
+
+    public bool $mostrarImportadorLote = false;
+
+    public string $tipoLote = 'productos';
+
+    public string $textoLote = '';
+
+    public mixed $imagenLote = null;
+
+    /** @var array<string, mixed>|null */
+    public ?array $loteActivo = null;
+
     public function mount(): void
     {
-        $this->perfilRol = app('App\Services\Ai\AdminAiCopilotService')->perfilRolCopiloto(Auth::user());
+        $usuario = Auth::user();
+        $this->perfilRol = app('App\Services\Ai\AdminAiCopilotService')->perfilRolCopiloto($usuario);
+        if ($usuario && ($usuario->isAdmin() || $usuario->isGerente())) {
+            $this->briefing = app(AdminAiBriefingService::class)->generarBriefing($usuario);
+        }
         $this->inicializarMensajes();
     }
 
@@ -307,6 +329,102 @@ new class () extends Component {
         }
     }
 
+    public function actualizarBriefing(): void
+    {
+        $usuario = Auth::user();
+        if (! $usuario || (! $usuario->isAdmin() && ! $usuario->isGerente())) {
+            return;
+        }
+
+        $this->briefing = app(AdminAiBriefingService::class)->generarBriefing($usuario);
+        $this->mostrarBriefing = true;
+    }
+
+    public function analizarLote(): void
+    {
+        $usuario = Auth::user();
+        if (! $usuario || (! $usuario->isAdmin() && ! $usuario->isGerente())) {
+            return;
+        }
+
+        $imagenBase64 = null;
+        $mimeType = null;
+
+        if ($this->imagenLote) {
+            $this->validate([
+                'imagenLote' => 'image|mimes:jpg,jpeg,png,webp|max:5120',
+            ]);
+            $contenido = file_get_contents($this->imagenLote->getRealPath());
+            if ($contenido !== false) {
+                $imagenBase64 = base64_encode($contenido);
+                $mimeType = (string) $this->imagenLote->getMimeType();
+            }
+        }
+
+        $res = app(AdminAiBatchImportService::class)->extraerBorradorLote(
+            usuario: $usuario,
+            tipo: $this->tipoLote,
+            texto: $this->textoLote ?: null,
+            imagenBase64: $imagenBase64,
+            mimeType: $mimeType,
+        );
+
+        if (! ($res['ok'] ?? false)) {
+            $this->dispatch('notificacion', [
+                'mensaje' => (string) $res['mensaje'],
+                'tipo' => 'warning',
+            ]);
+
+            return;
+        }
+
+        $this->loteActivo = [
+            'batch_id' => $res['batch_id'],
+            'tipo' => $res['tipo'],
+            'items' => $res['items'],
+        ];
+        $this->imagenLote = null;
+    }
+
+    public function confirmarImportacionLote(): void
+    {
+        $usuario = Auth::user();
+        if (! $usuario || (! $usuario->isAdmin() && ! $usuario->isGerente()) || ! is_array($this->loteActivo)) {
+            return;
+        }
+
+        $res = app(AdminAiBatchImportService::class)->confirmarLote(
+            usuario: $usuario,
+            batchId: (string) $this->loteActivo['batch_id'],
+            itemsEditados: is_array($this->loteActivo['items'] ?? null) ? $this->loteActivo['items'] : null,
+        );
+
+        $this->loteActivo = null;
+        $this->textoLote = '';
+        $this->mostrarImportadorLote = false;
+
+        $this->dispatch('notificacion', [
+            'mensaje' => strip_tags((string) $res['mensaje']),
+            'tipo' => ($res['ok'] ?? false) ? 'success' : 'warning',
+        ]);
+
+        $this->mensajes[] = [
+            'id' => uniqid('msg_ia_'),
+            'emisor' => 'copiloto',
+            'tipo' => ($res['ok'] ?? false) ? 'confirmacion' : 'error',
+            'texto' => (string) $res['mensaje'],
+            'hora' => now()->format('H:i'),
+        ];
+
+        $this->briefing = app(AdminAiBriefingService::class)->generarBriefing($usuario);
+    }
+
+    public function cancelarLote(): void
+    {
+        $this->loteActivo = null;
+        $this->imagenLote = null;
+    }
+
     public function reiniciarChat(): void
     {
         if (Auth::check()) {
@@ -446,7 +564,8 @@ new class () extends Component {
                     { nombre: 'Delivery', url: '{{ route('delivery') }}', icono: 'two_wheeler' },
                     { nombre: 'Reservas', url: '{{ route('reservas') }}', icono: 'event_seat' },
                     { nombre: 'Clientes & VIP', url: '{{ route('clientes') }}', icono: 'groups' },
-                    { nombre: 'CRM & Chats', url: '{{ route('crm') }}', icono: 'mark_chat_unread' },
+                    { nombre: 'Chats en Vivo', url: '{{ route('chats') }}', icono: 'forum' },
+                    { nombre: 'CRM & Automatización', url: '{{ route('crm') }}', icono: 'mark_chat_unread' },
                     { nombre: 'Reportes', url: '{{ route('reportes') }}', icono: 'monitoring' },
                     { nombre: 'Turnos Semanales', url: '{{ route('turnos') }}', icono: 'calendar_month' },
                     { nombre: 'Impresión', url: '{{ route('impresion') }}', icono: 'print' },
@@ -482,6 +601,133 @@ new class () extends Component {
                     </a>
                 </template>
             </div>
+        </div>
+
+        <!-- Barra de Herramientas Fase 4: Briefing Proactivo + Importador por Lotes -->
+        <div class="px-4 py-2 bg-surface-container-low/70 border-b border-surface-container-highest shrink-0 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <button
+                    type="button"
+                    wire:click="$toggle('mostrarBriefing')"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer {{ ($briefing['total_alertas'] ?? 0) > 0 ? 'bg-amber-500/15 text-amber-500 border-amber-500/30 hover:bg-amber-500/25' : 'bg-surface-container text-on-surface-variant border-surface-container-highest' }}"
+                >
+                    <span class="material-symbols-outlined text-[14px]">notifications_active</span>
+                    <span>Briefing ({{ $briefing['total_alertas'] ?? 0 }})</span>
+                </button>
+
+                <button
+                    type="button"
+                    wire:click="$toggle('mostrarImportadorLote')"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-surface-container hover:bg-surface-container-high text-on-surface border border-surface-container-highest transition-colors cursor-pointer"
+                >
+                    <span class="material-symbols-outlined text-[14px] text-primary">upload_file</span>
+                    <span>Importar Lote (Foto/Texto)</span>
+                </button>
+            </div>
+
+            @if($mostrarBriefing)
+                <div class="rounded-xl bg-surface-container border border-surface-container-highest p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-black uppercase tracking-wider text-on-surface-variant">
+                            Alertas Operativas en Vivo ({{ $briefing['generado_at'] ?? now()->format('H:i') }})
+                        </span>
+                        <button type="button" wire:click="actualizarBriefing" class="text-[10px] font-bold text-primary hover:underline cursor-pointer">
+                            Actualizar
+                        </button>
+                    </div>
+                    @forelse($briefing['items'] ?? [] as $alerta)
+                        <div class="flex items-start justify-between gap-2 p-2 rounded-lg bg-surface-container-low border border-surface-container-highest text-xs">
+                            <div class="flex items-start gap-2">
+                                <span class="material-symbols-outlined text-[16px] {{ $alerta['severidad'] === 'alta' ? 'text-rose-500' : 'text-amber-500' }} mt-0.5">{{ $alerta['icono'] }}</span>
+                                <div>
+                                    <p class="font-bold text-on-surface leading-tight">{{ $alerta['titulo'] }}</p>
+                                    <p class="text-[11px] text-on-surface-variant">{{ $alerta['detalle'] }}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                @if(!empty($alerta['prompt_accion']))
+                                    <button type="button" wire:click="enviarConsulta('{{ $alerta['prompt_accion'] }}')" class="px-2 py-1 rounded-lg bg-primary/15 text-primary text-[10px] font-bold hover:bg-primary/25 cursor-pointer">
+                                        {{ $alerta['etiqueta_prompt'] ?? 'Ver' }}
+                                    </button>
+                                @endif
+                                @if(!empty($alerta['url']))
+                                    <a href="{{ $alerta['url'] }}" wire:navigate @click="abierto = false" class="px-2 py-1 rounded-lg bg-surface-container-high text-on-surface text-[10px] font-bold hover:bg-primary hover:text-on-primary">
+                                        {{ $alerta['etiqueta_url'] ?? 'Abrir' }}
+                                    </a>
+                                @endif
+                            </div>
+                        </div>
+                    @empty
+                        <p class="text-xs text-emerald-400 font-semibold">✅ Sin alertas críticas en este momento. Operación al día.</p>
+                    @endforelse
+                </div>
+            @endif
+
+            @if($mostrarImportadorLote)
+                <div class="rounded-xl bg-surface-container border border-amber-500/30 p-3 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold text-on-surface flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-[16px] text-amber-500">auto_awesome</span>
+                            Importación Asistida por Lotes
+                        </span>
+                        <select wire:model="tipoLote" class="rounded-lg bg-surface-container-low border border-surface-container-highest px-2 py-1 text-[11px] font-bold text-on-surface">
+                            <option value="productos">Platos del Menú</option>
+                            <option value="insumos">Insumos de Inventario</option>
+                        </select>
+                    </div>
+
+                    @if(! is_array($loteActivo))
+                        <textarea
+                            wire:model="textoLote"
+                            rows="3"
+                            placeholder="{{ $tipoLote === 'insumos' ? "1 línea por insumo:\nLomo de Res - kg - 40000 - 5\nPapa Criolla - kg - 6500 - 10" : "1 línea por plato:\nLomo Saltado - Parrilla - 58000\nLimonada de Coco - Bebidas - 14000" }}"
+                            class="w-full rounded-xl bg-surface-container-low border border-surface-container-highest p-2.5 text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-amber-500/40"
+                        ></textarea>
+
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-surface-container-highest text-[11px] font-bold text-on-surface-variant hover:text-on-surface cursor-pointer">
+                                <span class="material-symbols-outlined text-[15px]">photo_camera</span>
+                                <span>{{ $imagenLote ? 'Foto lista ✓' : 'Subir foto carta/factura' }}</span>
+                                <input type="file" wire:model="imagenLote" accept="image/jpeg,image/png,image/webp" class="hidden" />
+                            </label>
+                            <button
+                                type="button"
+                                wire:click="analizarLote"
+                                wire:loading.attr="disabled"
+                                class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-600 to-rose-600 text-white text-xs font-bold shadow-sm hover:brightness-110 cursor-pointer"
+                            >
+                                Analizar y Previsualizar
+                            </button>
+                        </div>
+                    @else
+                        <div class="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                            @foreach($loteActivo['items'] as $idx => $item)
+                                <label class="flex items-center justify-between gap-2 p-2 rounded-lg bg-surface-container-low border border-surface-container-highest text-xs cursor-pointer">
+                                    <div class="flex items-center gap-2">
+                                        <input type="checkbox" wire:model="loteActivo.items.{{ $idx }}.incluir" class="rounded text-primary" />
+                                        <span class="font-bold text-on-surface">{{ $item['nombre'] ?? '—' }}</span>
+                                    </div>
+                                    <span class="text-[11px] font-mono text-on-surface-variant">
+                                        @if(($loteActivo['tipo'] ?? '') === 'insumos')
+                                            {{ $item['unidad_medida'] ?? 'und' }} · ${{ number_format((float) ($item['costo_unitario'] ?? 0), 0, ',', '.') }}
+                                        @else
+                                            {{ $item['categoria'] ?? 'Menú' }} · ${{ number_format((float) ($item['precio'] ?? 0), 0, ',', '.') }}
+                                        @endif
+                                    </span>
+                                </label>
+                            @endforeach
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-1">
+                            <button type="button" wire:click="cancelarLote" class="px-3 py-1.5 rounded-xl bg-surface-container-low text-xs font-bold text-on-surface-variant border border-surface-container-highest cursor-pointer">
+                                Descartar
+                            </button>
+                            <button type="button" wire:click="confirmarImportacionLote" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm cursor-pointer">
+                                Aprobar e Importar ({{ count($loteActivo['items']) }})
+                            </button>
+                        </div>
+                    @endif
+                </div>
+            @endif
         </div>
 
         <!-- Chat Body / Messages History -->

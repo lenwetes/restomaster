@@ -128,10 +128,15 @@ class MesaService
             throw new \InvalidArgumentException("No se puede eliminar la Mesa #{$mesa->numero} porque tiene pedidos activos en curso.");
         }
 
-        $reservasAsociadas = $mesa->reservas()->count();
-        if ($reservasAsociadas > 0) {
-            throw new \InvalidArgumentException("No se puede eliminar la Mesa #{$mesa->numero} porque tiene {$reservasAsociadas} reserva(s) asociadas en el historial.");
+        $reservasActivas = $mesa->reservas()
+            ->whereIn('estado', ['solicitada', 'confirmada', 'llego'])
+            ->count();
+        if ($reservasActivas > 0) {
+            throw new \InvalidArgumentException("No se puede eliminar la Mesa #{$mesa->numero} porque tiene {$reservasActivas} reserva(s) activas o pendientes.");
         }
+
+        // Desvincular únicamente el pivote de reservas históricas (finalizadas/canceladas)
+        $mesa->reservas()->detach();
 
         $numero = $mesa->numero;
         $zona = $mesa->zona;

@@ -340,11 +340,21 @@ class ReservaService
         return $reserva;
     }
 
-    public function cancelar(Reserva $reserva): Reserva
+    public function cancelar(Reserva $reserva, ?string $motivo = null): Reserva
     {
+        $estabaSolicitada = $reserva->estado === 'solicitada';
+
         $reserva->update(['estado' => 'cancelada']);
         $this->liberarMesas($reserva);
         $this->auditar('reserva.cancelada', $reserva);
+
+        if ($estabaSolicitada) {
+            try {
+                app(CrmAutomatizacionService::class)->procesarRechazoReserva($reserva, $motivo);
+            } catch (\Throwable $e) {
+                Log::warning("CRM Error en notificación de rechazo de pre-reserva: {$e->getMessage()}");
+            }
+        }
 
         return $reserva;
     }
