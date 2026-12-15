@@ -49,7 +49,11 @@ new class () extends Component {
         'fecha' => '',
         'hora_llegada' => '13:00',
         'personas' => 2,
+        'zona_preferida_id' => null,
+        'zona_filtro' => '',
         'mesa_ids' => [],
+        'notas' => '',
+        'confirmar_ahora' => true,
     ];
 
     public function mount(): void
@@ -469,7 +473,12 @@ new class () extends Component {
                 'canceladas' => $delDia->where('estado', 'cancelada')->count(),
             ],
             'solicitudesPendientesGlobales' => Reserva::where('estado', 'solicitada')->count(),
-            'disponibles' => $service->verificarDisponibilidad($this->fecha, $this->crearForm['hora_llegada'], (int) $this->crearForm['personas']),
+            'zonasCatalogo' => \App\Models\Zona::activas()->orderBy('orden')->get(),
+            'disponibles' => $service->verificarDisponibilidad(
+                $this->crearForm['fecha'] ?: $this->fecha,
+                $this->crearForm['hora_llegada'] ?: '13:00',
+                max(1, (int) ($this->crearForm['personas'] ?? 2))
+            )->sortBy('numero', SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'mesasDisponiblesModal' => $mesasDisponiblesModal,
             'celdasCalendario' => $celdasCalendario,
             'kpisMes' => $kpisMes,
@@ -480,6 +489,23 @@ new class () extends Component {
         ];
     }
 
+    public function seleccionarZonaCrear(?int $zonaId, string $zonaSlug): void
+    {
+        $this->crearForm['zona_preferida_id'] = $zonaId;
+        $this->crearForm['zona_filtro'] = $zonaSlug;
+    }
+
+    public function alternarMesaCrear(int $mesaId): void
+    {
+        $actuales = array_map('intval', $this->crearForm['mesa_ids'] ?? []);
+        if (in_array($mesaId, $actuales, true)) {
+            $actuales = array_values(array_diff($actuales, [$mesaId]));
+        } else {
+            $actuales[] = $mesaId;
+        }
+        $this->crearForm['mesa_ids'] = $actuales;
+    }
+
     public function crearReserva(): void
     {
         $this->authorize('create', Reserva::class);
@@ -487,21 +513,41 @@ new class () extends Component {
         $validated = $this->validate([
             'crearForm.nombre_contacto' => ['required', 'string', 'max:255'],
             'crearForm.telefono_contacto' => ['required', 'string', 'max:30'],
-            'crearForm.fecha' => ['required', 'date', 'after_or_equal:' . now()->toDateString()],
+            'crearForm.fecha' => ['required', 'date', 'after_or_equal:'.now()->toDateString()],
             'crearForm.hora_llegada' => ['required', 'date_format:H:i'],
             'crearForm.personas' => ['required', 'integer', 'min:1'],
+            'crearForm.zona_preferida_id' => ['nullable', 'integer', 'exists:zonas,id'],
             'crearForm.mesa_ids' => ['nullable', 'array'],
+            'crearForm.mesa_ids.*' => ['integer', 'exists:mesas,id'],
+            'crearForm.notas' => ['nullable', 'string', 'max:500'],
+            'crearForm.confirmar_ahora' => ['nullable', 'boolean'],
         ]);
 
-        app(ReservaService::class)->crear($validated['crearForm'], 'sistema');
+        $datos = $validated['crearForm'];
+        $mesaIds = array_values(array_map('intval', $datos['mesa_ids'] ?? []));
+        $confirmarAhora = ! empty($datos['confirmar_ahora']);
+
+        $service = app(ReservaService::class);
+        $reserva = $service->crear($datos, 'sistema');
+
+        if ($confirmarAhora && Auth::user()?->can('confirmar', Reserva::class)) {
+            try {
+                $service->confirmar($reserva, Auth::user(), ! empty($mesaIds) ? $mesaIds : null);
+                session()->flash('status', "Reserva #{$reserva->id} creada, confirmada y notificada por WhatsApp.");
+            } catch (\Throwable $e) {
+                session()->flash('status', "Pre-reservación #{$reserva->id} creada (pendiente de confirmar: {$e->getMessage()}).");
+            }
+        } else {
+            session()->flash('status', "Pre-reservación #{$reserva->id} creada exitosamente.");
+        }
 
         $this->reset('crearForm', 'modalCrear');
         $this->crearForm['fecha'] = now()->toDateString();
         $this->crearForm['hora_llegada'] = '13:00';
         $this->crearForm['personas'] = 2;
-        $this->fecha = $validated['crearForm']['fecha'];
-        $this->diaSeleccionado = $validated['crearForm']['fecha'];
-        session()->flash('status', 'Reserva creada exitosamente.');
+        $this->crearForm['confirmar_ahora'] = true;
+        $this->fecha = $datos['fecha'];
+        $this->diaSeleccionado = $datos['fecha'];
     }
 
     public function abrirDetalle(int $id): void
@@ -1482,7 +1528,79 @@ new class () extends Component {
                         <label class="text-xs font-bold text-on-surface-variant block mb-1">Personas / Comensales:</label>
                         <input type="number" min="1" wire:model.live="crearForm.personas" class="w-full h-11 rounded-xl border border-surface-container-high bg-surface-container-low px-3 text-xs font-bold text-on-surface focus:border-primary focus:ring-0" required />
                     </div>
-                    <p class="text-[11px] text-on-surface-variant">Mesas disponibles: {{ $disponibles->map(fn ($m) => $m->numero . ' (' . $m->capacidad . ' pax)')->join(' · ') ?: 'ninguna para este horario' }}</p>
+                    <!-- Selector de Zona -->
+                    @php
+                        $zonaFiltroCrear = (string) ($crearForm['zona_filtro'] ?? '');
+                        $mesasFiltradasCrear = $zonaFiltroCrear !== ''
+                            ? $disponibles->filter(fn ($m) => strtolower((string) $m->zona) === strtolower($zonaFiltroCrear))->values()
+                            : $disponibles;
+                        $mesasElegidasCrear = array_map('intval', $crearForm['mesa_ids'] ?? []);
+                        $capSeleccionadaCrear = $disponibles->whereIn('id', $mesasElegidasCrear)->sum('capacidad');
+                    @endphp
+                    <div class="space-y-2 pt-1">
+                        <label class="text-xs font-bold text-on-surface-variant block">Zona preferida:</label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button
+                                type="button"
+                                wire:click="seleccionarZonaCrear(null, '')"
+                                class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer {{ $zonaFiltroCrear === '' ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-low text-on-surface-variant border-surface-container-high hover:text-on-surface' }}"
+                            >
+                                Todas
+                            </button>
+                            @foreach($zonasCatalogo as $zCat)
+                                <button
+                                    type="button"
+                                    wire:click="seleccionarZonaCrear({{ $zCat->id }}, '{{ $zCat->slug }}')"
+                                    class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer {{ strtolower($zonaFiltroCrear) === strtolower($zCat->slug) ? 'bg-primary text-on-primary border-primary' : 'bg-surface-container-low text-on-surface-variant border-surface-container-high hover:text-on-surface' }}"
+                                >
+                                    {{ $zCat->nombre }}
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <!-- Selector interactivo de Mesas disponibles -->
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-bold text-on-surface-variant">Elegir mesa(s) disponible(s):</label>
+                            @if(count($mesasElegidasCrear) > 0)
+                                <span class="text-[10px] font-mono font-bold {{ $capSeleccionadaCrear >= (int) ($crearForm['personas'] ?? 1) ? 'text-emerald-400' : 'text-amber-400' }}">
+                                    {{ count($mesasElegidasCrear) }} sel. · {{ $capSeleccionadaCrear }} pax
+                                </span>
+                            @endif
+                        </div>
+
+                        @if($mesasFiltradasCrear->isNotEmpty())
+                            <div class="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-36 overflow-y-auto pr-1">
+                                @foreach($mesasFiltradasCrear as $mDisp)
+                                    @php $estaSel = in_array((int) $mDisp->id, $mesasElegidasCrear, true); @endphp
+                                    <button
+                                        type="button"
+                                        wire:click="alternarMesaCrear({{ $mDisp->id }})"
+                                        class="p-2 rounded-xl border text-left transition cursor-pointer {{ $estaSel ? 'bg-primary/15 border-primary text-on-surface shadow-sm' : 'bg-surface-container-low border-surface-container-high text-on-surface-variant hover:border-primary/40' }}"
+                                    >
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-mono text-xs font-black text-on-surface">#{{ $mDisp->numero }}</span>
+                                            <span class="text-[10px] font-mono">{{ $mDisp->capacidad }}p</span>
+                                        </div>
+                                        <span class="block text-[9px] uppercase tracking-wider truncate opacity-75">{{ $mDisp->zona }}</span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        @else
+                            <p class="text-[11px] text-amber-400">No hay mesas disponibles en esta zona para el horario elegido.</p>
+                        @endif
+                    </div>
+
+                    <div>
+                        <label class="text-xs font-bold text-on-surface-variant block mb-1">Notas (opcional):</label>
+                        <input type="text" wire:model="crearForm.notas" placeholder="Celebración, silla de bebé..." class="w-full h-10 rounded-xl border border-surface-container-high bg-surface-container-low px-3 text-xs text-on-surface focus:border-primary focus:ring-0" />
+                    </div>
+
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" wire:model="crearForm.confirmar_ahora" class="rounded border-outline-variant text-primary h-4 w-4" />
+                        <span class="text-xs font-semibold text-on-surface">Confirmar inmediatamente y enviar WhatsApp</span>
+                    </label>
                     
                     <div class="pt-3 border-t border-surface-container-high grid grid-cols-2 gap-2">
                         <button type="button" wire:click="$set('modalCrear', false)" class="rounded-xl border border-surface-container-high bg-surface-container py-2.5 text-xs font-extrabold text-on-surface-variant hover:text-on-surface">

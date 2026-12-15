@@ -110,8 +110,8 @@ class CrmChatReservaAutomaticaTest extends TestCase
         $ultimoMensaje = $conv->mensajes()->latest('id')->first();
         $this->assertEquals('bot', $ultimoMensaje->emisor);
         $this->assertStringContainsString('Luis Eduardo', $ultimoMensaje->contenido);
-        $this->assertStringContainsString('agendada con éxito', $ultimoMensaje->contenido);
-        $this->assertStringContainsString("Reserva (#{$reserva->id})", $ultimoMensaje->contenido);
+        $this->assertStringContainsString('pre-reservación ha sido registrada', mb_strtolower($ultimoMensaje->contenido));
+        $this->assertStringContainsString("Pre-reservación (#{$reserva->id})", $ultimoMensaje->contenido);
     }
 
     public function test_inicia_reserva_muestra_estado_y_acepta_nombre_aislado(): void
@@ -152,7 +152,7 @@ class CrmChatReservaAutomaticaTest extends TestCase
 
         $conv->refresh();
         $msg3 = $conv->mensajes()->latest('id')->first();
-        $this->assertStringContainsString('agendada con éxito', $msg3->contenido);
+        $this->assertStringContainsString('pre-reservación ha sido registrada', mb_strtolower($msg3->contenido));
 
         $reserva = Reserva::where('nombre_contacto', 'Luis Eduardo')->first();
         $this->assertNotNull($reserva);
