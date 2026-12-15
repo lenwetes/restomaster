@@ -770,19 +770,6 @@ new class () extends Component {
 
                 <!-- CRM & Automatización (CRM-01) -->
                 <a 
-                    href="{{ route('chats') }}" 
-                    @click="mobileMenuOpen = false" 
-                    wire:navigate 
-                    class="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-bold {{ request()->routeIs('chats') ? 'bg-primary-container text-on-primary shadow-sm' : 'text-on-surface-variant hover:bg-surface-container' }}"
-                >
-                    <div class="flex items-center gap-3">
-                        <span class="material-symbols-outlined text-[20px]">forum</span>
-                        <span>Chats en Vivo</span>
-                    </div>
-                    <span class="text-[10px] font-bold">LIVE</span>
-                </a>
-
-                <a 
                     href="{{ route('crm') }}" 
                     wire:navigate
                     title="CRM & Automatización"

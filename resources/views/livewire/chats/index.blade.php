@@ -258,55 +258,75 @@ new #[Layout('layouts.app')] class extends Component
     }
 }; ?>
 
-<div wire:poll.5s.visible class="h-[calc(100vh-4.5rem)] flex flex-col bg-surface text-on-surface overflow-hidden">
-    <!-- Barra Superior de Comunicación Rápida (Chats ↔ Pedidos ↔ Reservas) -->
-    <div class="px-4 py-2.5 bg-surface-container-low border-b border-surface-container-highest flex items-center justify-between gap-3 shrink-0 flex-wrap">
-        <div class="flex items-center gap-2.5">
-            <div class="w-9 h-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center">
+<div
+    wire:poll.5s.visible
+    x-data="{ vistaMovil: '{{ $activa ? 'chat' : 'bandeja' }}' }"
+    class="h-[calc(100dvh-4rem)] w-full flex flex-col bg-surface text-on-surface overflow-hidden"
+>
+    <!-- Barra Superior Compacta y Responsive (Chats ↔ Pedidos ↔ Reservas) -->
+    <div class="px-3 sm:px-4 py-2.5 bg-surface-container-low border-b border-surface-container-highest flex items-center justify-between gap-2 shrink-0 flex-wrap">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
                 <span class="material-symbols-outlined text-[20px]">forum</span>
             </div>
-            <div>
+            <div class="min-w-0">
                 <div class="flex items-center gap-2">
-                    <h1 class="text-sm sm:text-base font-extrabold text-on-surface">Chats en Vivo</h1>
+                    <h1 class="text-sm sm:text-base font-extrabold text-on-surface truncate">Chats en Vivo</h1>
                     @if($totalNoLeidos > 0)
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500 text-white shrink-0">
                             {{ $totalNoLeidos }} sin leer
                         </span>
                     @endif
                 </div>
-                <p class="text-[11px] text-on-surface-variant">Atención omnicanal conectada a Pedidos y Reservas</p>
+                <p class="text-[11px] text-on-surface-variant truncate hidden sm:block">Atención omnicanal conectada a Pedidos y Reservas</p>
             </div>
         </div>
 
-        <div class="flex items-center gap-2 flex-wrap">
-            <a href="{{ route('pos') }}" wire:navigate class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-on-primary text-xs font-bold shadow-sm hover:brightness-110">
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            <a href="{{ route('pos') }}" wire:navigate class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-primary text-on-primary text-xs font-bold shadow-sm hover:brightness-110">
                 <span class="material-symbols-outlined text-[16px]">point_of_sale</span>
-                <span>Pedidos POS</span>
+                <span class="hidden xs:inline sm:inline">POS</span>
             </a>
-            <a href="{{ route('reservas', ['estado' => 'solicitadas_pendientes']) }}" wire:navigate class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-surface-container-highest text-xs font-bold">
+            <a href="{{ route('reservas', ['estado' => 'solicitadas_pendientes']) }}" wire:navigate class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-surface-container-highest text-xs font-bold">
                 <span class="material-symbols-outlined text-[16px] text-amber-500">event_seat</span>
-                <span>Pre-reservas</span>
+                <span class="hidden sm:inline">Pre-reservas</span>
                 @if($preReservasGlobales > 0)
                     <span class="px-1.5 py-0.5 rounded-full bg-amber-500 text-black text-[10px] font-black">{{ $preReservasGlobales }}</span>
                 @endif
             </a>
-            <a href="{{ route('delivery') }}" wire:navigate class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-surface-container-highest text-xs font-bold">
+            <a href="{{ route('delivery') }}" wire:navigate class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface border border-surface-container-highest text-xs font-bold">
                 <span class="material-symbols-outlined text-[16px]">two_wheeler</span>
-                <span>Delivery</span>
+                <span class="hidden md:inline">Delivery</span>
             </a>
             @if(Auth::user()?->isAdmin() || Auth::user()?->isGerente() || Auth::user()?->isCajero())
                 <a href="{{ route('crm') }}" wire:navigate class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold text-on-surface-variant hover:text-on-surface">
                     <span class="material-symbols-outlined text-[16px]">tune</span>
-                    <span class="hidden sm:inline">CRM</span>
+                    <span class="hidden md:inline">CRM</span>
                 </a>
             @endif
         </div>
     </div>
 
-    <!-- Grid 3 Columnas: Bandeja | Hilo Activo | Puente Pedidos & Reservas -->
-    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
+    <!-- Selector de Vistas en Móvil/Tablet (< lg) -->
+    <div class="lg:hidden grid grid-cols-3 gap-1 p-1.5 bg-surface-container-lowest border-b border-surface-container-highest shrink-0">
+        <button type="button" @click="vistaMovil = 'bandeja'" :class="vistaMovil === 'bandeja' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'" class="py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer">
+            Bandeja ({{ $conversaciones->count() }})
+        </button>
+        <button type="button" @click="vistaMovil = 'chat'" :class="vistaMovil === 'chat' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'" class="py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer">
+            Chat
+        </button>
+        <button type="button" @click="vistaMovil = 'panel'" :class="vistaMovil === 'panel' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'" class="py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer">
+            Pedidos/Res.
+        </button>
+    </div>
+
+    <!-- Contenedor Principal Responsive (Flex en Desktop, Vistas por Tab en Móvil) -->
+    <div class="flex-1 flex min-h-0 overflow-hidden">
         <!-- Columna 1: Bandeja de Conversaciones -->
-        <aside class="lg:col-span-3 border-r border-surface-container-highest bg-surface-container-lowest flex flex-col min-h-0">
+        <aside
+            :class="vistaMovil === 'bandeja' ? 'flex' : 'hidden lg:flex'"
+            class="w-full lg:w-80 xl:w-[340px] shrink-0 border-r border-surface-container-highest bg-surface-container-lowest flex-col min-h-0"
+        >
             <div class="p-3 border-b border-surface-container-highest space-y-2">
                 <div class="relative">
                     <span class="material-symbols-outlined text-[16px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">search</span>
@@ -317,12 +337,12 @@ new #[Layout('layouts.app')] class extends Component
                         class="w-full pl-9 pr-3 py-2 rounded-xl bg-surface-container-low border border-surface-container-highest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/40"
                     />
                 </div>
-                <div class="flex gap-1 flex-wrap">
+                <div class="flex gap-1 overflow-x-auto pb-0.5">
                     @foreach(['activas' => 'Activas', 'esperando_humano' => 'Humano', 'whatsapp' => 'WhatsApp', 'web' => 'Web', 'cerradas' => 'Cerradas'] as $k => $lbl)
                         <button
                             type="button"
                             wire:click="$set('filtro', '{{ $k }}')"
-                            class="px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer {{ $filtro === $k ? 'bg-primary text-on-primary' : 'bg-surface-container text-on-surface-variant hover:text-on-surface' }}"
+                            class="px-2.5 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap transition-colors cursor-pointer {{ $filtro === $k ? 'bg-primary text-on-primary' : 'bg-surface-container text-on-surface-variant hover:text-on-surface' }}"
                         >
                             {{ $lbl }}
                         </button>
@@ -335,6 +355,7 @@ new #[Layout('layouts.app')] class extends Component
                     <button
                         type="button"
                         wire:click="seleccionarConversacion({{ $conv->id }})"
+                        @click="vistaMovil = 'chat'"
                         class="w-full text-left p-3 transition-colors cursor-pointer {{ $conversacionId === $conv->id ? 'bg-primary/10 border-l-4 border-primary' : 'hover:bg-surface-container-low' }}"
                     >
                         <div class="flex items-center justify-between gap-2">
@@ -363,18 +384,23 @@ new #[Layout('layouts.app')] class extends Component
                         </div>
                     </button>
                 @empty
-                    <div class="p-6 text-center text-xs text-on-surface-variant">
-                        No hay conversaciones en este filtro.
+                    <div class="p-6 text-center space-y-2">
+                        <span class="material-symbols-outlined text-3xl text-on-surface-variant/40">inbox</span>
+                        <p class="text-xs font-bold text-on-surface">Sin conversaciones activas</p>
+                        <p class="text-[11px] text-on-surface-variant">Cuando lleguen mensajes por WhatsApp o Web Chat aparecerán aquí al instante.</p>
                     </div>
                 @endforelse
             </div>
         </aside>
 
-        <!-- Columna 2: Hilo de Conversación en Vivo -->
-        <section class="lg:col-span-6 flex flex-col min-h-0 bg-surface/60">
+        <!-- Columna 2: Hilo de Conversación en Vivo (ocupa todo el espacio restante cuando no hay chat activo) -->
+        <section
+            :class="vistaMovil === 'chat' ? 'flex' : 'hidden lg:flex'"
+            class="flex-1 flex-col min-w-0 min-h-0 bg-surface/60"
+        >
             @if($activa)
                 <!-- Header Chat Activo -->
-                <div class="px-4 py-3 bg-surface-container-low border-b border-surface-container-highest flex items-center justify-between gap-2 shrink-0">
+                <div class="px-4 py-3 bg-surface-container-low border-b border-surface-container-highest flex items-center justify-between gap-2 shrink-0 flex-wrap">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2">
                             <h2 class="text-sm font-extrabold text-on-surface truncate">{{ $activa->nombre_contacto }}</h2>
@@ -413,7 +439,7 @@ new #[Layout('layouts.app')] class extends Component
                     @foreach($activa->mensajes as $m)
                         @php $esCliente = $m->emisor === 'cliente'; @endphp
                         <div class="flex {{ $esCliente ? 'justify-start' : 'justify-end' }}">
-                            <div class="max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs shadow-xs {{ $esCliente ? 'bg-surface-container border border-surface-container-highest text-on-surface rounded-tl-xs' : ($m->emisor === 'bot' ? 'bg-amber-500/15 border border-amber-500/30 text-on-surface rounded-tr-xs' : 'bg-primary text-on-primary rounded-tr-xs') }}">
+                            <div class="max-w-[85%] sm:max-w-[75%] rounded-2xl px-3.5 py-2.5 text-xs shadow-xs {{ $esCliente ? 'bg-surface-container border border-surface-container-highest text-on-surface rounded-tl-xs' : ($m->emisor === 'bot' ? 'bg-amber-500/15 border border-amber-500/30 text-on-surface rounded-tr-xs' : 'bg-primary text-on-primary rounded-tr-xs') }}">
                                 <div class="text-[9px] font-black uppercase tracking-wider opacity-70 mb-1">
                                     {{ $esCliente ? 'Cliente' : ($m->emisor === 'bot' ? 'Bot IA' : 'Equipo RestoMaster') }}
                                 </div>
@@ -426,9 +452,9 @@ new #[Layout('layouts.app')] class extends Component
 
                 <!-- Respuestas Rápidas + Input -->
                 <div class="p-3 bg-surface-container-low border-t border-surface-container-highest space-y-2 shrink-0">
-                    <div class="flex gap-1.5 flex-wrap">
+                    <div class="flex gap-1.5 overflow-x-auto pb-0.5">
                         @foreach(['¡Hola! Ya estamos revisando tu solicitud.', 'Tu pedido ya está en preparación 🍳', '¡Tu mesa está confirmada, te esperamos! 🎉'] as $rapida)
-                            <button type="button" wire:click="enviarMensaje('{{ $rapida }}')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-surface-container-highest text-[10px] font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer">
+                            <button type="button" wire:click="enviarMensaje('{{ $rapida }}')" class="px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high border border-surface-container-highest text-[10px] font-semibold text-on-surface-variant hover:text-on-surface whitespace-nowrap cursor-pointer">
                                 {{ $rapida }}
                             </button>
                         @endforeach
@@ -439,26 +465,53 @@ new #[Layout('layouts.app')] class extends Component
                             type="text"
                             wire:model="mensajeTexto"
                             placeholder="Escribe una respuesta al cliente..."
-                            class="flex-1 px-3.5 py-2.5 rounded-xl bg-surface-container border border-surface-container-highest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/40"
+                            class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-surface-container border border-surface-container-highest text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/40"
                         />
-                        <button type="submit" class="px-4 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-extrabold shadow-sm hover:brightness-110 flex items-center gap-1 cursor-pointer">
+                        <button type="submit" class="px-3.5 sm:px-4 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-extrabold shadow-sm hover:brightness-110 flex items-center gap-1 shrink-0 cursor-pointer">
                             <span class="material-symbols-outlined text-[16px]">send</span>
-                            <span>Enviar</span>
+                            <span class="hidden sm:inline">Enviar</span>
                         </button>
                     </form>
                 </div>
             @else
-                <div class="flex-1 flex flex-col items-center justify-center p-8 text-center text-on-surface-variant space-y-2">
-                    <span class="material-symbols-outlined text-5xl opacity-30">forum</span>
-                    <p class="text-sm font-bold text-on-surface">Selecciona una conversación</p>
-                    <p class="text-xs max-w-xs">Aquí podrás atender clientes de WhatsApp y Web en vivo, tomar pedidos directo al POS y confirmar pre-reservaciones en 1 clic.</p>
+                <!-- Estado Vacío Optimizado y Accionable (sin columna derecha muerta) -->
+                <div class="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center space-y-6 overflow-y-auto">
+                    <div class="w-16 h-16 rounded-3xl bg-primary/10 border border-primary/25 text-primary flex items-center justify-center">
+                        <span class="material-symbols-outlined text-4xl">forum</span>
+                    </div>
+                    <div class="space-y-1.5 max-w-md">
+                        <h2 class="text-base sm:text-lg font-extrabold text-on-surface">Centro de Chats en Vivo</h2>
+                        <p class="text-xs text-on-surface-variant leading-relaxed">
+                            Selecciona una conversación de WhatsApp o Web Chat para responder en tiempo real, crear pedidos directos en el POS o confirmar pre-reservaciones en 1 clic.
+                        </p>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-xl">
+                        <a href="{{ route('pos') }}" wire:navigate class="p-4 rounded-2xl bg-surface-container-low hover:bg-surface-container border border-surface-container-highest text-left space-y-1.5 transition">
+                            <span class="material-symbols-outlined text-primary text-[22px]">point_of_sale</span>
+                            <p class="text-xs font-extrabold text-on-surface">Tomar Pedido en POS</p>
+                            <p class="text-[11px] text-on-surface-variant">Abre una comanda rápida de salón o domicilio.</p>
+                        </a>
+                        <a href="{{ route('reservas', ['estado' => 'solicitadas_pendientes']) }}" wire:navigate class="p-4 rounded-2xl bg-surface-container-low hover:bg-surface-container border border-surface-container-highest text-left space-y-1.5 transition">
+                            <span class="material-symbols-outlined text-amber-500 text-[22px]">event_seat</span>
+                            <p class="text-xs font-extrabold text-on-surface">Pre-reservas ({{ $preReservasGlobales }})</p>
+                            <p class="text-[11px] text-on-surface-variant">Revisa y confirma solicitudes web o de chat.</p>
+                        </a>
+                        <a href="{{ route('crm') }}" wire:navigate class="p-4 rounded-2xl bg-surface-container-low hover:bg-surface-container border border-surface-container-highest text-left space-y-1.5 transition">
+                            <span class="material-symbols-outlined text-emerald-400 text-[22px]">tune</span>
+                            <p class="text-xs font-extrabold text-on-surface">Configurar WhatsApp</p>
+                            <p class="text-[11px] text-on-surface-variant">Conecta Meta Cloud API y automatizaciones IA.</p>
+                        </a>
+                    </div>
                 </div>
             @endif
         </section>
 
-        <!-- Columna 3: Puente Operativo Rápido (Pedidos & Reservas) -->
-        <aside class="lg:col-span-3 border-l border-surface-container-highest bg-surface-container-lowest overflow-y-auto p-3.5 space-y-4">
-            @if($activa)
+        <!-- Columna 3: Puente Operativo Rápido (solo visible en escritorio cuando hay chat activo, o en tab móvil) -->
+        @if($activa)
+            <aside
+                :class="vistaMovil === 'panel' ? 'flex' : 'hidden lg:flex'"
+                class="w-full lg:w-72 xl:w-80 shrink-0 border-l border-surface-container-highest bg-surface-container-lowest flex-col overflow-y-auto p-3.5 space-y-4"
+            >
                 @php
                     $telPos = $clienteActivo?->telefono ?: ($activa->canal === 'whatsapp' ? $activa->identificador_remoto : '');
                     $urlPos = route('pos', array_filter([
@@ -470,12 +523,10 @@ new #[Layout('layouts.app')] class extends Component
 
                 <!-- Tarjeta 1: Puente Directo a Pedidos / POS -->
                 <div class="rounded-2xl bg-surface-container-low border border-surface-container-highest p-3 space-y-2.5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-black uppercase tracking-wider text-on-surface-variant flex items-center gap-1">
-                            <span class="material-symbols-outlined text-[15px] text-primary">point_of_sale</span>
-                            Pedidos & POS
-                        </span>
-                    </div>
+                    <span class="text-[11px] font-black uppercase tracking-wider text-on-surface-variant flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[15px] text-primary">point_of_sale</span>
+                        Pedidos & POS
+                    </span>
 
                     <a href="{{ $urlPos }}" wire:navigate class="w-full py-2.5 px-3 rounded-xl bg-primary text-on-primary text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:brightness-110">
                         <span class="material-symbols-outlined text-[16px]">add_shopping_cart</span>
@@ -569,7 +620,7 @@ new #[Layout('layouts.app')] class extends Component
                         @endif
                     </div>
                 @endif
-            @endif
-        </aside>
+            </aside>
+        @endif
     </div>
 </div>
